@@ -54,8 +54,9 @@ Damaged mobs show a health bar; it is hidden while they are at full health.
 The inventory begins empty. Craft planks and a workbench from gathered wood.
 You can break stone and ore blocks by hand, but need the right pickaxe to get
 their drops: wood for stone/deepslate, stone for coal, copper, and iron, and
-iron for diamond. Higher-tier pickaxes mine faster, while harder blocks take
-longer to break. The inventory has dedicated icon-only slots with item names
+iron for diamond. Leaves break instantly, and wood takes longer than dirt.
+Higher-tier pickaxes speed up all breakable blocks; harder blocks take longer.
+The inventory has dedicated icon-only slots with item names
 shown on selection or hover. Combat includes a visible swing animation.
 Torches and beds are craftable in the inventory screen. The world has no
 horizontal border and generates new sections as you explore in either

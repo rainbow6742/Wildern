@@ -2215,10 +2215,10 @@ class Game:
 
     def mining_time(self, tile):
         hardness = {
-            "grass": 0.32, "dirt": 0.32, "sand": 0.24, "leaf": 0.12,
-            "wood": 0.7, "planks": 0.55, "workbench": 0.75, "bed": 0.45,
+            "grass": 0.32, "dirt": 0.32, "sand": 0.24, "leaf": 0,
+            "wood": 1.0, "planks": 0.55, "workbench": 0.75, "bed": 0.45,
             "stone": 1.35, "deepslate": 2.2, "coal": 1.4, "copper": 1.75,
-            "iron": 1.85, "diamond": 2.6,
+            "iron": 1.85, "diamond": 2.6, "torch": 0.1,
         }.get(tile, 0.5)
         tier = PICKAXE_TIERS.get(self.player.selected, 0)
         if tier:
@@ -2301,6 +2301,12 @@ class Game:
         world_mouse = (mx + self.camera_x, my + self.camera_y)
         self.begin_mining(world_mouse)
         if not self.mining_target:
+            return
+        if self.mining_duration <= 0:
+            tx, ty = self.mining_target
+            block_center = (tx * TILE + TILE / 2, ty * TILE + TILE / 2)
+            self.mine_or_place(block_center, False)
+            self.reset_mining()
             return
         self.mining_elapsed += dt
         if self.mining_elapsed >= self.mining_duration:
