@@ -2130,6 +2130,15 @@ class Game:
         ty = int(world_mouse[1] // TILE)
         if not (0 <= tx < self.world.width and 0 <= ty < WORLD_H):
             return
+        if not place:
+            tile = self.world.get(tx, ty)
+            if tile and tile != "bedrock" and tile not in FLUID_TILES:
+                target = self.reachable_mining_block(tx, ty)
+                if not target:
+                    self.message = "A wall blocks your reach"
+                    self.message_timer = 1.5
+                    return
+                tx, ty = target
         distance = math.hypot(tx * TILE + 16 - self.player.x, ty * TILE + 16 - self.player.y)
         if distance > 160:
             self.message = "Too far away"
@@ -2147,11 +2156,11 @@ class Game:
                     self.player.inventory[tile] -= 1
         else:
             tile = self.world.get(tx, ty)
+            if tile == "bedrock":
+                self.message = "Bedrock blocks your reach"
+                self.message_timer = 1.5
+                return
             if tile and tile != "bedrock" and tile not in FLUID_TILES:
-                if not self.has_line_of_sight(tx, ty):
-                    self.message = "A wall blocks your reach"
-                    self.message_timer = 1.5
-                    return
                 required = MINING_REQUIREMENTS.get(tile)
                 can_collect = (
                     not required
@@ -2196,17 +2205,27 @@ class Game:
         if not tile or tile == "bedrock" or tile in FLUID_TILES:
             self.reset_mining()
             return
+        target = self.reachable_mining_block(tx, ty)
+        if target:
+            tx, ty = target
+            tile = self.world.get(tx, ty)
+        else:
+            self.message = "A wall blocks your reach"
+            self.message_timer = 1.5
+            self.mining_blocked_until_release = True
+            self.reset_mining()
+            return
+        if tile == "bedrock":
+            self.message = "Bedrock blocks your reach"
+            self.message_timer = 1.5
+            self.mining_blocked_until_release = True
+            self.reset_mining()
+            return
         distance = math.hypot(tx * TILE + 16 - self.player.x,
                               ty * TILE + 16 - self.player.y)
         if distance > 160:
             self.message = "Too far away"
             self.message_timer = 1.5
-            self.reset_mining()
-            return
-        if not self.has_line_of_sight(tx, ty):
-            self.message = "A wall blocks your reach"
-            self.message_timer = 1.5
-            self.mining_blocked_until_release = True
             self.reset_mining()
             return
         if self.mining_target != (tx, ty) or self.mining_tool != self.player.selected:
@@ -2215,7 +2234,7 @@ class Game:
             self.mining_duration = self.mining_time(tile)
             self.mining_tool = self.player.selected
 
-    def has_line_of_sight(self, tx, ty):
+    def blocking_tile_on_path(self, tx, ty):
         start_x = self.player.x
         start_y = self.player.y + self.player.h / 2
         end_x = tx * TILE + TILE / 2
@@ -2227,8 +2246,19 @@ class Game:
             x = int((start_x + (end_x - start_x) * fraction) // TILE)
             y = int((start_y + (end_y - start_y) * fraction) // TILE)
             if (x, y) != (tx, ty) and self.world.get(x, y) in SOLID_TILES:
-                return False
-        return True
+                return x, y
+        return None
+
+    def reachable_mining_block(self, tx, ty):
+        visited = set()
+        while True:
+            blocker = self.blocking_tile_on_path(tx, ty)
+            if not blocker:
+                return tx, ty
+            if blocker in visited:
+                return None
+            visited.add(blocker)
+            tx, ty = blocker
 
     def reset_mining(self):
         self.mining_target = None
@@ -2248,7 +2278,9 @@ class Game:
             return
         self.mining_elapsed += dt
         if self.mining_elapsed >= self.mining_duration:
-            self.mine_or_place(world_mouse, False)
+            tx, ty = self.mining_target
+            block_center = (tx * TILE + TILE / 2, ty * TILE + TILE / 2)
+            self.mine_or_place(block_center, False)
             self.reset_mining()
 
     def spawn_mining_particles(self, tx, ty, tile):

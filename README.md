@@ -33,7 +33,7 @@ cd /root/wildern
 - Jump: W, Up arrow, or Space
 - Look left/right: Q/E; hold Shift with Q or E to recenter
 - Mine: hold the left mouse button; blocks crack and shed particles as they break
-  (mining requires a clear line of sight)
+  (when blocked, it mines the closest obstruction first)
 - Place: right mouse button
 - Hold F to keep attacking; click a nearby mob to strike it
 - Open inventory/crafting: I
