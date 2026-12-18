@@ -590,7 +590,8 @@ class Slime:
         self.y = float(y)
         self.vx = 0
         self.vy = 0
-        self.health = 2 if difficulty == "Normal" else 3
+        self.max_health = random.choice((3, 4))
+        self.health = self.max_health
         self.jump_timer = random.uniform(0.5, 2.0)
         self.on_ground = False
         self.attack_timer = 0
@@ -631,7 +632,8 @@ class Zombie:
         self.x = float(x)
         self.y = float(y)
         self.vy = 0
-        self.health = 3
+        self.max_health = random.choice((4, 5))
+        self.health = self.max_health
         self.attack_timer = 0
 
     def rect(self):
@@ -671,7 +673,8 @@ class FluidMob:
         self.kind = kind
         self.x = float(x)
         self.y = float(y)
-        self.health = 3 if kind == "larom" else 1
+        self.max_health = 5 if kind == "larom" else 2
+        self.health = self.max_health
         self.loot = kind
         self.direction = random.choice((-1, 1))
         self.turn_timer = random.uniform(1, 3)
@@ -1788,6 +1791,10 @@ class Game:
                     pygame.draw.circle(self.screen, (255, 222, 113), (mx - 4, my - 2), 2)
                     pygame.draw.circle(self.screen, (255, 222, 113), (mx + 4, my - 2), 2)
 
+        for group in self.mobs():
+            for mob in group:
+                self.draw_mob_health_bar(mob)
+
         if night_strength:
             shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             shade.fill((8, 13, 35, int(130 * night_strength)))
@@ -1795,6 +1802,25 @@ class Game:
         self.draw_hud()
         if self.inventory_open:
             self.draw_inventory()
+
+    def draw_mob_health_bar(self, mob):
+        if mob.health >= mob.max_health:
+            return
+        rect = mob.rect()
+        width, height = max(30, rect.width + 8), 5
+        x = int(rect.centerx - self.camera_x - width / 2)
+        y = int(rect.top - self.camera_y - height - 4)
+        ratio = clamp(mob.health / mob.max_health, 0, 1)
+        color = (80, 196, 91) if ratio > 0.6 else (
+            (230, 183, 62) if ratio > 0.3 else (216, 65, 58)
+        )
+        pygame.draw.rect(self.screen, (25, 30, 31),
+                         (x - 1, y - 1, width + 2, height + 2))
+        if ratio > 0:
+            pygame.draw.rect(self.screen, color,
+                             (x, y, int(width * ratio), height))
+        pygame.draw.rect(self.screen, (225, 230, 224),
+                         (x - 1, y - 1, width + 2, height + 2), 1)
 
     def draw_decorations(self):
         start_x = max(0, int(self.camera_x // TILE) - 1)

@@ -49,7 +49,8 @@ but walk-through. Normal and Hard worlds contain hopping hostile slimes; zombies
 appear only at night. A day/night cycle shows the sun during the day and the moon
 and stars at night, with four minutes each of day and night. Passive fish and
 squid can appear in water at any time, and can be attacked along with the
-hostile mobs.
+hostile mobs. Slimes have 3-4 HP, zombies 4-5, fish and squid 2, and Laroms 5.
+Damaged mobs show a health bar; it is hidden while they are at full health.
 The inventory begins empty. Craft planks and a workbench from gathered wood.
 You can break stone and ore blocks by hand, but need the right pickaxe to get
 their drops: wood for stone/deepslate, stone for coal, copper, and iron, and
