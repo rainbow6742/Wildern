@@ -62,8 +62,10 @@ Torches and beds are craftable in the inventory screen. The world has no
 horizontal border and generates new sections as you explore in either
 direction. Falls of 12 blocks
 or more cause damage; death returns you to your placed bed or original spawn.
-Clouds are blocky and the dark cave backdrop starts five blocks below the
-surface. Lakes and river channels are carved into the terrain with sandy banks.
+Clouds are blocky, and the natural cave backdrop starts five blocks below the
+surface. Breaking dirt or grass leaves a dirt background; breaking stone or ore
+reveals a cave background. Lakes are at least four blocks deep, and river
+channels are carved into the terrain with sandy banks.
 Water visibly animates, falls into open spaces, and spreads a limited distance
 when blocked, so it cannot flood the whole world; it does not push the player, and landing
 in water cancels fall damage. Underground lava also flows and can be swum

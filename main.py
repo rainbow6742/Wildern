@@ -106,6 +106,10 @@ MINING_REQUIREMENTS = {
     "stone": "wood_pickaxe", "deepslate": "wood_pickaxe", "coal": "stone_pickaxe",
     "copper": "stone_pickaxe", "iron": "stone_pickaxe", "diamond": "iron_pickaxe",
 }
+MINED_BACKGROUNDS = {
+    "grass": "dirt", "dirt": "dirt", "stone": "cave", "deepslate": "cave",
+    "coal": "cave", "copper": "cave", "iron": "cave", "diamond": "cave",
+}
 PICKAXE_TIERS = {"wood_pickaxe": 1, "stone_pickaxe": 2, "iron_pickaxe": 3}
 RECIPES = (
     ("Planks", "planks", {"wood": 1}, 4),
@@ -162,6 +166,7 @@ class World:
         self.width = WORLD_W
         self.tiles = []
         self.surface = []
+        self.backgrounds = {}
         self.water_flow = {}
         self.lava_flow = {}
         self.day_time = 0.0
@@ -172,6 +177,7 @@ class World:
     def generate(self, width=None):
         self.width = width or self.width
         self.tiles = [[None for _ in range(WORLD_H)] for _ in range(self.width)]
+        self.backgrounds = {}
         self.water_flow = {}
         self.lava_flow = {}
         rng = random.Random(self.seed)
@@ -220,7 +226,7 @@ class World:
         for center, half_width, left, right, waterline in zones:
             for x in range(left, right):
                 distance = abs(x - center) / max(1, half_width)
-                depth = 2 + round((1 - distance) * 2)
+                depth = 4 + round((1 - distance) * 2)
                 floor = max(surface[x] + 1, waterline + depth)
                 carve_from = min(surface[x], waterline)
                 for y in range(carve_from, floor):
@@ -450,11 +456,13 @@ class World:
         previous_width = self.width
         previous_tiles = self.tiles
         previous_surface = self.surface
+        previous_backgrounds = self.backgrounds.copy()
         previous_water_flow = self.water_flow.copy()
         previous_lava_flow = self.lava_flow.copy()
         self.generate(width)
         self.tiles[:previous_width] = previous_tiles
         self.surface[:previous_width] = previous_surface
+        self.backgrounds.update(previous_backgrounds)
         self.water_flow.update(previous_water_flow)
         self.lava_flow.update(previous_lava_flow)
 
@@ -467,6 +475,10 @@ class World:
         segment.generate(columns)
         self.tiles = segment.tiles + self.tiles
         self.surface = segment.surface + self.surface
+        self.backgrounds = segment.backgrounds | {
+            (x + columns, y): background
+            for (x, y), background in self.backgrounds.items()
+        }
         self.water_flow = segment.water_flow | {
             (x + columns, y): flow for (x, y), flow in self.water_flow.items()
         }
@@ -492,6 +504,10 @@ class World:
             "width": self.width,
             "tiles": self.tiles,
             "surface": self.surface,
+            "backgrounds": [
+                [x, y, background]
+                for (x, y), background in self.backgrounds.items()
+            ],
             "water_flow": [
                 [x, y, fall, spread]
                 for (x, y), (fall, spread) in self.water_flow.items()
@@ -555,6 +571,14 @@ class World:
                     world.tiles[x][y] = tile
             for x in range(world.width):
                 world.tiles[x][WORLD_H - 1] = "bedrock"
+        world.backgrounds = {}
+        for entry in data.get("backgrounds", []):
+            if (isinstance(entry, list) and len(entry) == 3
+                    and isinstance(entry[0], int) and isinstance(entry[1], int)
+                    and entry[2] in ("dirt", "cave")
+                    and 0 <= entry[0] < world.width
+                    and 0 <= entry[1] < WORLD_H):
+                world.backgrounds[(entry[0], entry[1])] = entry[2]
         if data.get("lava_generation_version", 0) < LAVA_GENERATION_VERSION:
             if not any(tile in LAVA_TILES for col in world.tiles for tile in col):
                 world._migrate_lava()
@@ -1614,10 +1638,20 @@ class Game:
                 tile = self.world.get(tx, ty)
                 sx, sy = self.world_to_screen(tx, ty)
                 rect = pygame.Rect(sx, sy, TILE, TILE)
-                if tile is None and ty >= self.world.surface[tx] + CAVE_BACKGROUND_DEPTH:
-                    shade = (23, 27, 33) if (tx + ty) % 4 else (39, 43, 49)
-                    pygame.draw.rect(self.screen, shade, rect)
-                    pygame.draw.rect(self.screen, (49, 53, 59), rect, 1)
+                if tile is None:
+                    background = self.world.backgrounds.get((tx, ty))
+                    if background == "dirt":
+                        pygame.draw.rect(self.screen, (76, 51, 37), rect)
+                        pygame.draw.line(self.screen, (97, 66, 45),
+                                         (sx + 5, sy + 9), (sx + 26, sy + 9), 2)
+                        pygame.draw.circle(self.screen, (54, 41, 34),
+                                           (sx + 10, sy + 22), 2)
+                        pygame.draw.rect(self.screen, (48, 39, 34), rect, 1)
+                    elif (background == "cave"
+                          or ty >= self.world.surface[tx] + CAVE_BACKGROUND_DEPTH):
+                        shade = (23, 27, 33) if (tx + ty) % 4 else (39, 43, 49)
+                        pygame.draw.rect(self.screen, shade, rect)
+                        pygame.draw.rect(self.screen, (49, 53, 59), rect, 1)
                     continue
                 if not tile:
                     continue
@@ -2197,6 +2231,9 @@ class Game:
                 if tile == "bed" and self.world.spawn == [tx, ty]:
                     self.world.spawn = None
                 self.world.set(tx, ty, None)
+                background = MINED_BACKGROUNDS.get(tile)
+                if background:
+                    self.world.backgrounds[(tx, ty)] = background
                 drop = "dirt" if tile == "grass" else tile
                 if can_collect and drop in self.player.inventory:
                     self.player.inventory[drop] += 1
