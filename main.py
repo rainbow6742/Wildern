@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import random
 import sys
 from pathlib import Path
@@ -10,7 +11,10 @@ import pygame
 WIDTH, HEIGHT = 960, 540
 TILE = 32
 WORLD_W, WORLD_H = 160, 50
-SAVE_DIR = Path(__file__).resolve().parent / "worlds"
+if getattr(sys, "frozen", False):
+    SAVE_DIR = Path(os.environ.get("APPDATA", Path.home())) / "Wildern" / "worlds"
+else:
+    SAVE_DIR = Path(__file__).resolve().parent / "worlds"
 
 SKY = (112, 183, 224)
 COLORS = {
@@ -72,15 +76,15 @@ class World:
         for x, top in enumerate(surface):
             biome = "sand" if (x + self.seed) % 47 == 0 else "land"
             for y in range(WORLD_H):
-                if y > top:
+                if y == top:
+                    self.tiles[x][y] = "sand" if biome == "sand" else "grass"
+                elif y > top:
                     if biome == "sand" and y < top + 4:
                         self.tiles[x][y] = "sand"
-                    elif y == top + 1:
+                    elif y < top + 5:
                         self.tiles[x][y] = "dirt"
                     else:
                         self.tiles[x][y] = "stone"
-                elif y == top:
-                    self.tiles[x][y] = "sand" if biome == "sand" else "grass"
 
         for x in range(8, WORLD_W - 8, 7):
             if rng.random() < 0.42:
@@ -226,6 +230,8 @@ class Game:
         self.save_timer = 0
         self.message = ""
         self.message_timer = 0
+        self.look_offset = 0
+        self.camera_y = 0
 
     def setup_buttons(self):
         cx = WIDTH // 2
@@ -286,6 +292,9 @@ class Game:
             if saved_player.get("selected") in self.player.inventory:
                 self.player.selected = saved_player["selected"]
         self.state = "playing"
+        self.camera_x = clamp(self.player.x - WIDTH // 2, 0, WORLD_W * TILE - WIDTH)
+        self.camera_y = clamp(self.player.y - HEIGHT * 0.58, 0, WORLD_H * TILE - HEIGHT)
+        self.look_offset = 0
         self.message = f"Welcome to {self.world.name}"
         self.message_timer = 4
 
@@ -364,13 +373,22 @@ class Game:
             button.draw(self.screen, self.small)
 
     def world_to_screen(self, tx, ty):
-        return int(tx * TILE - self.camera_x), ty * TILE
+        return int(tx * TILE - self.camera_x), int(ty * TILE - self.camera_y)
 
     def draw_world(self):
         self.screen.fill(SKY)
+        for cloud_x in range(int(self.camera_x * 0.35) // 240 - 1,
+                             int((self.camera_x * 0.35 + WIDTH) // 240) + 2):
+            x = cloud_x * 240 - int(self.camera_x * 0.35)
+            y = 55 + (cloud_x * 37 % 100)
+            pygame.draw.ellipse(self.screen, (237, 246, 246), (x, y, 72, 22))
+            pygame.draw.ellipse(self.screen, (237, 246, 246), (x + 16, y - 11, 34, 30))
+
         for tx in range(max(0, int(self.camera_x // TILE) - 1),
                         min(WORLD_W, int((self.camera_x + WIDTH) // TILE) + 2)):
-            for ty in range(WORLD_H):
+            start_y = max(0, int(self.camera_y // TILE) - 1)
+            end_y = min(WORLD_H, int((self.camera_y + HEIGHT) // TILE) + 2)
+            for ty in range(start_y, end_y):
                 tile = self.world.get(tx, ty)
                 if not tile:
                     continue
@@ -390,8 +408,10 @@ class Game:
                     pygame.draw.circle(self.screen, (76, 145, 67), (sx + 16, sy + 16), 7)
                 pygame.draw.rect(self.screen, (0, 0, 0), rect, 1)
 
+        self.draw_decorations()
+
         px = int(self.player.x - self.camera_x)
-        py = int(self.player.y)
+        py = int(self.player.y - self.camera_y)
         char = self.player.character
         pygame.draw.rect(self.screen, char["color"], (px - 12, py + 14, 24, 34), border_radius=5)
         pygame.draw.circle(self.screen, (221, 178, 135), (px, py + 10), 11)
@@ -399,6 +419,23 @@ class Game:
                          (px - 13 if self.player.facing > 0 else px + 2, py + 46, 11, 6))
 
         self.draw_hud()
+
+    def draw_decorations(self):
+        start_x = max(0, int(self.camera_x // TILE) - 1)
+        end_x = min(WORLD_W, int((self.camera_x + WIDTH) // TILE) + 2)
+        for tx in range(start_x, end_x):
+            top = next((ty for ty in range(WORLD_H) if self.world.get(tx, ty)), None)
+            if top is None or self.world.get(tx, top) != "grass":
+                continue
+            if (tx * 7919 + self.world.seed) % 11 not in (0, 1):
+                continue
+            sx, sy = self.world_to_screen(tx, top)
+            base_x, base_y = sx + TILE // 2, sy
+            pygame.draw.line(self.screen, (48, 113, 48),
+                             (base_x, base_y), (base_x, base_y - 10), 2)
+            petal = (238, 216, 111) if tx % 2 else (226, 130, 123)
+            pygame.draw.circle(self.screen, petal, (base_x, base_y - 11), 4)
+            pygame.draw.circle(self.screen, (248, 231, 173), (base_x, base_y - 11), 1)
 
     def draw_hud(self):
         panel = pygame.Rect(14, 14, 260, 76)
@@ -475,7 +512,13 @@ class Game:
                 self.world.save(self.player)
                 self.state = "menu"
                 self.setup_buttons()
+            if event.key == pygame.K_q:
+                self.look_offset = -220
             if event.key == pygame.K_e:
+                self.look_offset = 220
+            if event.key in (pygame.K_q, pygame.K_e) and event.mod & pygame.KMOD_SHIFT:
+                self.look_offset = 0
+            if event.key == pygame.K_F5:
                 self.world.save(self.player)
                 self.message = "World saved"
                 self.message_timer = 2
@@ -490,7 +533,7 @@ class Game:
                 if 0 <= index < len(choices):
                     self.player.selected = choices[index]
             else:
-                world_mouse = (mx + self.camera_x, my)
+                world_mouse = (mx + self.camera_x, my + self.camera_y)
                 self.mine_or_place(world_mouse, event.button == 3)
 
     def run(self):
@@ -528,8 +571,12 @@ class Game:
                     self.world.save(self.player)
                     self.save_timer = 0
                 self.message_timer = max(0, self.message_timer - dt)
-                self.camera_x += ((self.player.x - WIDTH // 2) - self.camera_x) * min(1, dt * 6)
+                target_camera_x = self.player.x - WIDTH // 2 + self.look_offset
+                self.camera_x += (target_camera_x - self.camera_x) * min(1, dt * 6)
                 self.camera_x = clamp(self.camera_x, 0, WORLD_W * TILE - WIDTH)
+                target_camera_y = self.player.y - HEIGHT * 0.58
+                self.camera_y += (target_camera_y - self.camera_y) * min(1, dt * 6)
+                self.camera_y = clamp(self.camera_y, 0, WORLD_H * TILE - HEIGHT)
                 self.draw_world()
 
                 if self.player.health <= 0:
