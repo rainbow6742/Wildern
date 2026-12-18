@@ -135,21 +135,25 @@ class World:
 
     def _generate_water(self, surface, rng):
         zones = []
-        for _ in range(self.width // 90):
-            center = rng.randrange(35, self.width - 35)
-            width = rng.randrange(5, 15)
-            zones.append((center, width, rng.choice((2, 3, 4))))
-        for center, width, depth in zones:
-            waterline = surface[center] + 1
-            for x in range(max(1, center - width), min(self.width - 1, center + width + 1)):
-                falloff = 1 - abs(x - center) / (width + 1)
-                dig = max(1, round(depth * falloff))
-                floor = surface[x] + dig
-                for y in range(surface[x], floor):
+        for center in range(55, self.width - 35, 95):
+            center += rng.randint(-18, 18)
+            half_width = rng.randint(5, 10)
+            left = max(1, center - half_width)
+            right = min(self.width - 1, center + half_width + 1)
+            heights = sorted(surface[left:right])
+            waterline = heights[int((len(heights) - 1) * 0.68)]
+            zones.append((center, half_width, left, right, waterline))
+
+        for center, half_width, left, right, waterline in zones:
+            for x in range(left, right):
+                distance = abs(x - center) / max(1, half_width)
+                depth = 2 + round((1 - distance) * 2)
+                floor = max(surface[x] + 1, waterline + depth)
+                carve_from = min(surface[x], waterline)
+                for y in range(carve_from, floor):
                     self.tiles[x][y] = None
-                for y in range(floor, min(waterline + 1, floor + 3)):
-                    if 0 <= y < WORLD_H - 1:
-                        self.tiles[x][y] = "water"
+                for y in range(waterline, min(floor, WORLD_H - 1)):
+                    self.tiles[x][y] = "water"
 
     def _generate_caves(self, surface, rng):
         for _ in range(self.width // 6):
@@ -716,13 +720,10 @@ class Game:
                     pygame.draw.line(self.screen, (87, 94, 103), (sx + 5, sy + 9), (sx + 25, sy + 7), 2)
                     pygame.draw.line(self.screen, (46, 52, 60), (sx + 8, sy + 23), (sx + 27, sy + 20), 2)
                 elif tile == "water":
-                    offset = int(self.world_tick * 18) % 28
                     pygame.draw.line(self.screen, (121, 205, 235),
-                                     (sx + offset % 22, sy + 8),
-                                     (sx + min(offset % 22 + 10, 30), sy + 8), 2)
+                                     (sx + 4, sy + 8), (sx + 14, sy + 8), 2)
                     pygame.draw.line(self.screen, (31, 102, 166),
-                                     (sx + (offset + 12) % 22, sy + 25),
-                                     (sx + min((offset + 12) % 22 + 8, 30), sy + 25), 2)
+                                     (sx + 18, sy + 25), (sx + 27, sy + 25), 2)
                 elif tile == "bedrock":
                     pygame.draw.line(self.screen, (74, 77, 84), (sx + 3, sy + 7), (sx + 16, sy + 13), 3)
                     pygame.draw.line(self.screen, (23, 25, 30), (sx + 15, sy + 21), (sx + 29, sy + 28), 3)
@@ -1143,10 +1144,6 @@ class Game:
                 keys = pygame.key.get_pressed()
                 if not self.inventory_open:
                     self.player.update(self.world, keys, dt, self.world_name)
-                    if self.player.in_water(self.world):
-                        self.player.x += math.sin(self.world_tick * 2.4) * 28 * dt
-                        self.player.x = clamp(self.player.x, self.player.w / 2,
-                                              self.world.width * TILE - self.player.w / 2)
                 self.player.attack_cooldown = max(0, self.player.attack_cooldown - dt)
                 if not self.inventory_open:
                     for slime in self.slimes:
