@@ -56,14 +56,14 @@ copper, and iron. Iron pickaxes are needed for diamonds. Pickaxes speed up
 mining, but blocks still take time to break. Pickaxes speed mining, and the
 inventory has dedicated icon-only slots with item names shown on selection
 or hover. Combat includes a visible swing animation. Torches and beds are also
-craftable in the inventory screen. The world extends
-east in generated sections as you explore. Falls of 12 blocks or more cause
-damage; death returns you to your placed bed or original spawn. Clouds are
-blocky and the dark cave backdrop starts five blocks below the surface. Lakes
+craftable in the inventory screen. The world has no horizontal border and
+generates new sections as you explore in either direction. Falls of 12 blocks
+or more cause damage; death returns you to your placed bed or original spawn.
+Clouds are blocky and the dark cave backdrop starts five blocks below the surface. Lakes
 and river channels are carved into the terrain with sandy banks. Water visibly
 animates, falls into open spaces, and spreads a limited distance when blocked,
-so it cannot flood the whole world; it does not push the player, and falling
-into water cancels fall damage. Underground lava also flows and can be swum
+so it cannot flood the whole world; it does not push the player, and landing
+in water cancels fall damage. Underground lava also flows and can be swum
 through; a guaranteed lava vent sits underground near the world center, with
 additional deep pools. Lava slows upward movement and deals 15 HP/s; Laroms in
 lava attack for 10 damage. Wood, stone, iron, and diamond armor can be crafted
@@ -72,9 +72,8 @@ damage. Health naturally regenerates at 1 HP/s. Eating an apple grants
 Regeneration I for 100 seconds, adding 3 HP/s; the effect and remaining time
 appear at the screen edge. Staying fully underwater for 15 seconds starts
 drowning at 8 HP/s, with an underwater warning and a numbered damage counter.
-World creation and world
-settings include a Keep Inventory on Death option; when disabled, death clears
-carried items and the hotbar. Older saves are updated to include the central
+World creation and world settings include a Keep Inventory on Death option;
+when disabled, death clears carried items and the hotbar. Older saves are updated to include the central
 lava vent.
 
 In the Worlds menu, select a save to play, edit its name/difficulty/hunger,

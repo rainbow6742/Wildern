@@ -458,6 +458,26 @@ class World:
         self.water_flow.update(previous_water_flow)
         self.lava_flow.update(previous_lava_flow)
 
+    def extend_left(self, columns):
+        if columns <= 0:
+            return
+        segment_seed = self.seed + self.width * 1009
+        segment = World(self.name, self.difficulty, self.hunger, segment_seed,
+                        self.keep_inventory)
+        segment.generate(columns)
+        self.tiles = segment.tiles + self.tiles
+        self.surface = segment.surface + self.surface
+        self.water_flow = segment.water_flow | {
+            (x + columns, y): flow for (x, y), flow in self.water_flow.items()
+        }
+        self.lava_flow = segment.lava_flow | {
+            (x + columns, y): flow for (x, y), flow in self.lava_flow.items()
+        }
+        self.width += columns
+        for spawn in (self.spawn, self.default_spawn):
+            if spawn:
+                spawn[0] += columns
+
     def save(self, player=None):
         SAVE_DIR.mkdir(parents=True, exist_ok=True)
         safe_name = "".join(c for c in self.name if c.isalnum() or c in " -_").strip()
@@ -1116,6 +1136,31 @@ class Game:
         self.player.lava_timer += dt
         if self.player.health > 0:
             self.player.take_damage(LAVA_DAMAGE_RATE * dt)
+
+    def extend_world_left(self, columns):
+        old_width = self.world.width
+        self.world.extend_left(columns)
+        shift = columns * TILE
+        self.player.x += shift
+        self.camera_x += shift
+        if self.mining_target:
+            self.mining_target = (self.mining_target[0] + columns,
+                                  self.mining_target[1])
+        for particle in self.mining_particles:
+            particle["x"] += shift
+        for group in self.mobs():
+            for mob in group:
+                mob.x += shift
+        if self.difficulty != "Peaceful":
+            rng = random.Random(self.world.seed + old_width + 1)
+            for _ in range(3):
+                tx = rng.randrange(12, columns - 12)
+                ground_y = next(
+                    (y for y in range(WORLD_H)
+                     if self.world.get(tx, y) == "grass"), 24)
+                self.slimes.append(Slime(tx * TILE + 16,
+                                         ground_y * TILE - 22,
+                                         self.difficulty))
 
     def is_night(self):
         return self.world_tick % DAY_CYCLE_LENGTH >= NIGHT_START
@@ -2452,7 +2497,9 @@ class Game:
                     self.world_path = self.world.save(self.player)
                     self.save_timer = 0
                 self.message_timer = max(0, self.message_timer - dt)
-                if self.player.x >= (self.world.width - 100) * TILE:
+                if self.player.x <= 100 * TILE:
+                    self.extend_world_left(300)
+                elif self.player.x >= (self.world.width - 100) * TILE:
                     old_width = self.world.width
                     self.world.extend_to(old_width + 300)
                     if self.difficulty != "Peaceful":
