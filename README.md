@@ -32,7 +32,8 @@ cd /root/wildern
 - Move: A/D or arrow keys
 - Jump: W, Up arrow, or Space
 - Look left/right: Q/E; hold Shift with Q or E to recenter
-- Mine: left mouse button
+- Mine: hold the left mouse button; blocks crack and shed particles as they break
+  (mining requires a clear line of sight)
 - Place: right mouse button
 - Attack nearby monsters: F or click a slime or zombie
 - Open inventory/crafting: I
@@ -44,16 +45,37 @@ cd /root/wildern
 
 Worlds have caves, underground coal/iron/copper/diamond, lakes and rivers,
 deep slate, and an unbreakable bedrock floor. Trees and leaves are mineable
-but walk-through. Normal and Hard worlds contain hostile slimes and zombies.
+but walk-through. Normal and Hard worlds contain hostile slimes; zombies appear
+at night. A day/night cycle shows the sun during the day and the moon and stars
+at night. Passive fish and squid can appear in water at any time, and can be
+attacked along with the hostile mobs.
 The inventory begins empty. Craft planks and a workbench from gathered wood,
-then craft tools, torches, and beds in the inventory screen. The world extends
-east in generated sections as you explore. Falls cause damage; death returns
-you to your placed bed or original spawn. Clouds are blocky and caves have a
-dark rock backdrop. Lakes and river channels are carved into the terrain, with
-still water and fixed surface highlights; water does not push the player.
+then craft a wooden pickaxe to mine stone, and a stone pickaxe to mine coal,
+copper, and iron. Iron pickaxes are needed for diamonds. Pickaxes speed up
+mining, but blocks still take time to break. Every inventory item has a
+dedicated, labeled slot, including empty slots. Torches and beds are also
+craftable in the inventory screen. The world extends
+east in generated sections as you explore. Falls of 10 blocks or more cause
+damage; death returns you to your placed bed or original spawn. Clouds are
+blocky and the dark cave backdrop starts five blocks below the surface. Lakes
+and river channels are carved into the terrain with sandy banks. Water visibly
+animates, falls into open spaces, and spreads a limited distance when blocked,
+so it cannot flood the whole world; it does not push the player, and falling
+into water cancels fall damage. Underground lava also flows and can be swum
+through, but slows upward movement and deals 15 HP/s; Laroms in lava attack for
+10 damage. Wood, stone, iron, and diamond armor can be crafted at a workbench,
+equipped from the inventory, and each tier reduces incoming damage. Health
+naturally regenerates at 1 HP/s. Eating an apple grants Regeneration I for 100
+seconds, adding 3 HP/s; the effect and remaining time appear at the screen
+edge. Staying fully underwater for 15 seconds starts drowning at 8 HP/s, with
+an underwater warning and a numbered damage counter. World creation and world
+settings include a Keep Inventory on Death option; when disabled, death clears
+carried items and the hotbar. Older world saves gain lava pools in empty cave
+spaces when loaded.
 
 In the Worlds menu, select a save to play, edit its name/difficulty/hunger,
-or delete it after confirmation. The terrain is preserved when settings change.
+or delete it after confirmation. The pause menu can also edit the current world
+or load another saved world. The terrain is preserved when settings change.
 Choose a numeric seed when creating a world; the same seed recreates the same
 terrain, while leaving it blank picks a random seed. Seeds appear in the world
 list for reference.
