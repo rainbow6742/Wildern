@@ -155,6 +155,29 @@ class World:
                 for y in range(waterline, min(floor, WORLD_H - 1)):
                     self.tiles[x][y] = "water"
 
+        river_count = max(1, self.width // 360)
+        for river_index in range(river_count):
+            segment = self.width // river_count
+            start = max(8, river_index * segment + rng.randint(8, max(9, segment // 3)))
+            length = min(rng.randint(55, 90), self.width - start - 4)
+            if length < 20:
+                continue
+            river_y = surface[start] + 1
+            for x in range(start, start + length):
+                river_y += clamp(surface[x] + 1 - river_y, -1, 1)
+                river_y = clamp(river_y, 20, WORLD_H - 8)
+                for offset in range(-2, 3):
+                    tx = x + offset
+                    if not 0 < tx < self.width:
+                        continue
+                    depth = 2 if abs(offset) < 2 else 1
+                    floor = max(surface[tx] + 1, river_y + depth)
+                    for y in range(min(surface[tx], river_y), floor):
+                        self.tiles[tx][y] = None
+                    if abs(offset) < 2:
+                        for y in range(river_y, min(floor, WORLD_H - 1)):
+                            self.tiles[tx][y] = "water"
+
     def _generate_caves(self, surface, rng):
         for _ in range(self.width // 6):
             x = rng.randrange(2, self.width - 2)
@@ -454,6 +477,8 @@ class Game:
         self.world = None
         self.player = None
         self.world_name = ""
+        self.world_seed_text = ""
+        self.create_input = "name"
         self.difficulty = "Normal"
         self.hunger = True
         self.character_index = 0
@@ -467,6 +492,13 @@ class Game:
         self.slimes = []
         self.zombies = []
         self.world_tick = 0
+        self.load_page = 0
+        self.load_world_paths = []
+        self.selected_world_path = None
+        self.edit_name = ""
+        self.edit_difficulty = "Normal"
+        self.edit_hunger = True
+        self.delete_world_path = None
 
     def setup_buttons(self):
         cx = WIDTH // 2
@@ -481,8 +513,8 @@ class Game:
                 Button((90, 155, 170, 44), "Peaceful", "Peaceful", self.difficulty == "Peaceful"),
                 Button((270, 155, 170, 44), "Normal", "Normal", self.difficulty == "Normal"),
                 Button((450, 155, 170, 44), "Hard", "Hard", self.difficulty == "Hard"),
-                Button((90, 275, 170, 44), "Hunger On", "hunger_on", self.hunger),
-                Button((270, 275, 170, 44), "Hunger Off", "hunger_off", not self.hunger),
+                Button((90, 245, 170, 44), "Hunger On", "hunger_on", self.hunger),
+                Button((270, 245, 170, 44), "Hunger Off", "hunger_off", not self.hunger),
                 Button((650, 155, 220, 44), "Character: Ranger", "char0", self.character_index == 0),
                 Button((650, 205, 220, 44), "Character: Explorer", "char1", self.character_index == 1),
                 Button((650, 255, 220, 44), "Character: Gardener", "char2", self.character_index == 2),
@@ -491,10 +523,50 @@ class Game:
             ]
         elif self.state == "load":
             worlds = self.world_files()
-            self.buttons = []
-            for i, path in enumerate(worlds[:8]):
-                self.buttons.append(Button((cx - 230, 145 + i * 42, 460, 34), path.stem, str(path)))
-            self.buttons.append(Button((cx - 90, 490, 180, 38), "Back", "back"))
+            page_size = 6
+            page_count = max(1, (len(worlds) + page_size - 1) // page_size)
+            self.load_page = clamp(self.load_page, 0, page_count - 1)
+            start = self.load_page * page_size
+            self.load_world_paths = worlds[start:start + page_size]
+            self.buttons = [
+                Button((110, 132 + i * 46, 740, 38), self.world_list_label(path),
+                       f"select_world:{i}", path == self.selected_world_path)
+                for i, path in enumerate(self.load_world_paths)
+            ]
+            self.buttons.extend([
+                Button((95, 434, 145, 44), "Edit", "edit_selected",
+                       self.selected_world_path is not None),
+                Button((265, 434, 145, 44), "Play", "load_selected",
+                       self.selected_world_path is not None),
+                Button((435, 434, 145, 44), "Delete", "delete_selected",
+                       self.selected_world_path is not None),
+                Button((605, 434, 145, 44), "Back", "back"),
+            ])
+            if page_count > 1:
+                self.buttons.extend([
+                    Button((300, 490, 145, 34), "Previous", "previous_page"),
+                    Button((515, 490, 145, 34), "Next", "next_page"),
+                ])
+        elif self.state == "edit_world":
+            self.buttons = [
+                Button((105, 185, 165, 42), "Peaceful", "Peaceful",
+                       self.edit_difficulty == "Peaceful"),
+                Button((285, 185, 165, 42), "Normal", "Normal",
+                       self.edit_difficulty == "Normal"),
+                Button((465, 185, 165, 42), "Hard", "Hard",
+                       self.edit_difficulty == "Hard"),
+                Button((105, 290, 190, 42), "Hunger On", "edit_hunger_on",
+                       self.edit_hunger),
+                Button((305, 290, 190, 42), "Hunger Off", "edit_hunger_off",
+                       not self.edit_hunger),
+                Button((245, 405, 190, 48), "Save Changes", "save_world_edits"),
+                Button((465, 405, 190, 48), "Cancel", "back_to_load"),
+            ]
+        elif self.state == "confirm_delete":
+            self.buttons = [
+                Button((290, 315, 170, 48), "Delete World", "confirm_delete"),
+                Button((500, 315, 170, 48), "Keep World", "cancel_delete"),
+            ]
         elif self.state == "paused":
             self.buttons = [
                 Button((cx - 150, 210, 300, 48), "Resume", "resume"),
@@ -506,6 +578,14 @@ class Game:
         SAVE_DIR.mkdir(parents=True, exist_ok=True)
         return sorted(SAVE_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
 
+    def world_list_label(self, path):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            seed = data.get("seed", "unknown")
+            return f"{data.get('name', path.stem)}  •  Seed {seed}"
+        except (OSError, json.JSONDecodeError):
+            return f"{path.stem}  •  unreadable save"
+
     def start_world(self, loaded=None):
         if loaded:
             self.world = loaded
@@ -514,7 +594,8 @@ class Game:
             self.hunger = loaded.hunger
         else:
             name = self.world_name.strip() or "New Wildern"
-            self.world = World(name, self.difficulty, self.hunger)
+            seed = int(self.world_seed_text) if self.world_seed_text else None
+            self.world = World(name, self.difficulty, self.hunger, seed)
             self.world_name = self.difficulty
         self.player = Player(self.world, CHARACTERS[self.character_index])
         saved_player = getattr(self.world, "player_data", None)
@@ -579,6 +660,8 @@ class Game:
                 action = button.action
                 if action == "create":
                     self.world_name = ""
+                    self.world_seed_text = ""
+                    self.create_input = "name"
                     self.state = "create"
                 elif action == "load":
                     self.state = "load"
@@ -587,6 +670,59 @@ class Game:
                     sys.exit()
                 elif action == "back":
                     self.state = "menu"
+                elif action == "back_to_load":
+                    self.state = "load"
+                elif action.startswith("select_world:"):
+                    index = int(action.split(":", 1)[1])
+                    self.selected_world_path = self.load_world_paths[index]
+                    self.setup_buttons()
+                elif action == "previous_page":
+                    self.load_page = max(0, self.load_page - 1)
+                    self.setup_buttons()
+                elif action == "next_page":
+                    self.load_page += 1
+                    self.setup_buttons()
+                elif action == "edit_selected" and self.selected_world_path:
+                    try:
+                        data = json.loads(self.selected_world_path.read_text(encoding="utf-8"))
+                        self.edit_name = data.get("name", self.selected_world_path.stem)
+                        self.edit_difficulty = data.get("difficulty", "Normal")
+                        self.edit_hunger = data.get("hunger", True)
+                        self.state = "edit_world"
+                    except (OSError, json.JSONDecodeError) as exc:
+                        self.message = f"Could not open world settings: {exc}"
+                        self.message_timer = 5
+                elif action == "load_selected" and self.selected_world_path:
+                    try:
+                        loaded = World.load(self.selected_world_path)
+                        self.character_index = 0
+                        self.start_world(loaded)
+                    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+                        self.message = f"Could not load world: {exc}"
+                        self.message_timer = 5
+                elif action == "delete_selected" and self.selected_world_path:
+                    self.delete_world_path = self.selected_world_path
+                    self.state = "confirm_delete"
+                elif action == "confirm_delete" and self.delete_world_path:
+                    try:
+                        self.delete_world_path.unlink()
+                        self.selected_world_path = None
+                        self.delete_world_path = None
+                        self.state = "load"
+                    except OSError as exc:
+                        self.message = f"Could not delete world: {exc}"
+                        self.message_timer = 5
+                elif action == "cancel_delete":
+                    self.delete_world_path = None
+                    self.state = "load"
+                elif action in ("Peaceful", "Normal", "Hard") and self.state == "edit_world":
+                    self.edit_difficulty = action
+                elif action == "edit_hunger_on":
+                    self.edit_hunger = True
+                elif action == "edit_hunger_off":
+                    self.edit_hunger = False
+                elif action == "save_world_edits":
+                    self.save_world_edits()
                 elif action == "resume":
                     self.state = "playing"
                 elif action == "pause_save":
@@ -606,16 +742,40 @@ class Game:
                     self.character_index = int(action[-1])
                 elif action == "start":
                     self.start_world()
-                elif action.endswith(".json"):
-                    try:
-                        loaded = World.load(Path(action))
-                        self.character_index = 0
-                        self.start_world(loaded)
-                    except Exception as exc:
-                        self.message = f"Could not load world: {exc}"
-                        self.message_timer = 5
                 self.setup_buttons()
                 return
+
+    def save_world_edits(self):
+        if not self.selected_world_path:
+            return
+        old_path = self.selected_world_path
+        name = self.edit_name.strip()[:24] or "Untitled"
+        safe_name = "".join(c for c in name if c.isalnum() or c in " -_").strip()
+        if not safe_name:
+            safe_name = "Untitled"
+        new_path = old_path.with_name(f"{safe_name}.json")
+        if new_path.exists() and new_path != old_path:
+            self.message = "A world with that name already exists"
+            self.message_timer = 3
+            return
+        try:
+            data = json.loads(old_path.read_text(encoding="utf-8"))
+            data["name"] = name
+            data["difficulty"] = self.edit_difficulty
+            data["hunger"] = self.edit_hunger
+            temp_path = new_path.with_name(new_path.name + ".tmp")
+            temp_path.write_text(json.dumps(data), encoding="utf-8")
+            temp_path.replace(new_path)
+            if new_path != old_path:
+                old_path.unlink()
+            self.selected_world_path = new_path
+            self.state = "load"
+            self.message = f"Saved settings for {name}"
+            self.message_timer = 3
+        except (OSError, json.JSONDecodeError) as exc:
+            self.message = f"Could not save world settings: {exc}"
+            self.message_timer = 5
+        self.setup_buttons()
 
     def draw_menu(self):
         self.screen.fill((30, 47, 57))
@@ -642,15 +802,27 @@ class Game:
     def draw_create(self):
         self.screen.fill((55, 82, 91))
         title = self.font.render("Create a new world", True, (245, 247, 240))
-        self.screen.blit(title, (90, 55))
-        pygame.draw.rect(self.screen, (34, 42, 48), (90, 95, 530, 44), border_radius=8)
+        self.screen.blit(title, (90, 42))
+        self.screen.blit(self.small.render("World name", True, (220, 228, 220)), (90, 63))
+        name_rect = pygame.Rect(90, 84, 530, 40)
+        seed_rect = pygame.Rect(90, 343, 530, 40)
+        pygame.draw.rect(self.screen, (55, 78, 64) if self.create_input == "name"
+                         else (34, 42, 48), name_rect, border_radius=8)
+        pygame.draw.rect(self.screen, (55, 78, 64) if self.create_input == "seed"
+                         else (34, 42, 48), seed_rect, border_radius=8)
+        pygame.draw.rect(self.screen, (151, 185, 140), name_rect, 2, border_radius=8)
+        pygame.draw.rect(self.screen, (151, 185, 140), seed_rect, 2, border_radius=8)
         name_text = self.world_name or "New Wildern"
         name_label = self.font.render(name_text, True, (245, 247, 240))
-        self.screen.blit(name_label, (105, 105))
+        self.screen.blit(name_label, (105, 93))
 
-        self.screen.blit(self.font.render("Difficulty", True, (220, 228, 220)), (90, 125))
-        self.screen.blit(self.font.render("Hunger", True, (220, 228, 220)), (90, 245))
+        self.screen.blit(self.font.render("Difficulty", True, (220, 228, 220)), (90, 132))
+        self.screen.blit(self.font.render("Hunger", True, (220, 228, 220)), (90, 218))
         self.screen.blit(self.font.render("Character", True, (220, 228, 220)), (650, 125))
+        self.screen.blit(self.small.render("World seed (numbers only; leave blank for random)",
+                                           True, (220, 228, 220)), (90, 318))
+        seed_label = self.font.render(self.world_seed_text or "Random", True, (245, 247, 240))
+        self.screen.blit(seed_label, (105, 352))
         for button in self.buttons:
             button.draw(self.screen, self.small)
 
@@ -661,15 +833,87 @@ class Game:
         pygame.draw.circle(self.screen, char["color"], (690, 350), 18)
         pygame.draw.rect(self.screen, char["color"], (702, 350, 12, 25))
 
+    def handle_create_key(self, event):
+        if event.key == pygame.K_BACKSPACE:
+            if self.create_input == "seed":
+                self.world_seed_text = self.world_seed_text[:-1]
+            else:
+                self.world_name = self.world_name[:-1]
+        elif event.key == pygame.K_TAB:
+            self.create_input = "seed" if self.create_input == "name" else "name"
+        elif event.key == pygame.K_RETURN:
+            self.start_world()
+        elif self.create_input == "seed":
+            if event.unicode.isascii() and event.unicode.isdigit() and len(self.world_seed_text) < 20:
+                self.world_seed_text += event.unicode
+        elif event.unicode.isprintable() and len(self.world_name) < 24:
+            self.world_name += event.unicode
+
+    def handle_create_click(self, event):
+        if pygame.Rect(90, 84, 530, 40).collidepoint(event.pos):
+            self.create_input = "name"
+        elif pygame.Rect(90, 343, 530, 40).collidepoint(event.pos):
+            self.create_input = "seed"
+        else:
+            self.handle_click(event.pos)
+
     def draw_load(self):
         self.screen.fill((55, 82, 91))
-        title = self.font.render("Load a world", True, (245, 247, 240))
-        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 90)))
-        if not self.world_files():
-            empty = self.small.render("No saved worlds yet", True, (210, 218, 210))
-            self.screen.blit(empty, empty.get_rect(center=(WIDTH // 2, 180)))
+        title = self.font.render("Worlds", True, (245, 247, 240))
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 70)))
+        paths = self.world_files()
+        if not paths:
+            empty = self.small.render("No saved worlds yet — create one from the main menu.",
+                                      True, (210, 218, 210))
+            self.screen.blit(empty, empty.get_rect(center=(WIDTH // 2, 190)))
+        else:
+            page_count = max(1, (len(paths) + 5) // 6)
+            page_label = self.small.render(
+                f"Page {self.load_page + 1} of {page_count}  •  Select a world, then Play, Edit, or Delete",
+                True, (215, 225, 214))
+            self.screen.blit(page_label, page_label.get_rect(center=(WIDTH // 2, 102)))
         for button in self.buttons:
             button.draw(self.screen, self.small)
+        if len(paths) > 6:
+            self.screen.blit(self.small.render(f"{len(paths)} saved worlds",
+                                               True, (205, 215, 207)), (WIDTH - 160, 500))
+
+    def draw_edit_world(self):
+        self.screen.fill((55, 82, 91))
+        title = self.font.render("Edit world settings", True, (245, 247, 240))
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 70)))
+        self.screen.blit(self.small.render("World name (type to change)", True,
+                                           (220, 228, 220)), (105, 105))
+        pygame.draw.rect(self.screen, (34, 42, 48), (105, 130, 740, 42), border_radius=8)
+        name_label = self.font.render(self.edit_name or "Untitled", True, (245, 247, 240))
+        self.screen.blit(name_label, (120, 139))
+        self.screen.blit(self.small.render("Difficulty", True, (220, 228, 220)), (105, 157))
+        self.screen.blit(self.small.render("Hunger", True, (220, 228, 220)), (105, 262))
+        self.screen.blit(self.small.render(
+            "Changing these settings keeps the current terrain, items, and spawn point.",
+            True, (206, 218, 207)), (105, 355))
+        for button in self.buttons:
+            button.draw(self.screen, self.small)
+        if self.message_timer > 0:
+            message = self.small.render(self.message, True, (255, 195, 175))
+            self.screen.blit(message, message.get_rect(center=(WIDTH // 2, 475)))
+
+    def draw_confirm_delete(self):
+        self.screen.fill((39, 49, 52))
+        panel = pygame.Rect(190, 105, 580, 320)
+        pygame.draw.rect(self.screen, (32, 41, 43), panel, border_radius=14)
+        pygame.draw.rect(self.screen, (193, 139, 112), panel, 3, border_radius=14)
+        title = self.font.render("Delete this world?", True, (244, 216, 186))
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 165)))
+        name = self.delete_world_path.stem if self.delete_world_path else "selected world"
+        detail = self.small.render(f'"{name}" and its saved progress will be permanently removed.',
+                                   True, (222, 224, 212))
+        self.screen.blit(detail, detail.get_rect(center=(WIDTH // 2, 220)))
+        for button in self.buttons:
+            button.draw(self.screen, self.small)
+        if self.message_timer > 0:
+            error = self.small.render(self.message, True, (255, 195, 175))
+            self.screen.blit(error, error.get_rect(center=(WIDTH // 2, 390)))
 
     def world_to_screen(self, tx, ty):
         return int(tx * TILE - self.camera_x), int(ty * TILE - self.camera_y)
@@ -1123,12 +1367,17 @@ class Game:
                     pygame.quit()
                     return
                 if event.type == pygame.KEYDOWN and self.state == "create":
-                    if event.key == pygame.K_BACKSPACE:
-                        self.world_name = self.world_name[:-1]
+                    self.handle_create_key(event)
+                elif event.type == pygame.KEYDOWN and self.state == "edit_world":
+                    if event.key == pygame.K_ESCAPE:
+                        self.state = "load"
+                        self.setup_buttons()
+                    elif event.key == pygame.K_BACKSPACE:
+                        self.edit_name = self.edit_name[:-1]
                     elif event.key == pygame.K_RETURN:
-                        self.start_world()
-                    elif event.unicode.isprintable() and len(self.world_name) < 24:
-                        self.world_name += event.unicode
+                        self.save_world_edits()
+                    elif event.unicode.isprintable() and len(self.edit_name) < 24:
+                        self.edit_name += event.unicode
                 elif event.type == pygame.KEYDOWN and self.state == "playing":
                     self.handle_playing_event(event)
                 elif event.type == pygame.KEYDOWN and self.state == "paused":
@@ -1137,6 +1386,8 @@ class Game:
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     if self.state == "playing":
                         self.handle_playing_event(event)
+                    elif self.state == "create":
+                        self.handle_create_click(event)
                     else:
                         self.handle_click(event.pos)
 
@@ -1209,6 +1460,10 @@ class Game:
                     self.draw_create()
                 elif self.state == "load":
                     self.draw_load()
+                elif self.state == "edit_world":
+                    self.draw_edit_world()
+                elif self.state == "confirm_delete":
+                    self.draw_confirm_delete()
                 elif self.state == "paused":
                     self.draw_pause()
 

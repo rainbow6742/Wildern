@@ -49,8 +49,13 @@ The inventory begins empty. Craft planks and a workbench from gathered wood,
 then craft tools, torches, and beds in the inventory screen. The world extends
 east in generated sections as you explore. Falls cause damage; death returns
 you to your placed bed or original spawn. Clouds are blocky and caves have a
-dark rock backdrop. Lakes sit in carved basins with still water and fixed
-surface highlights; water does not push the player.
+dark rock backdrop. Lakes and river channels are carved into the terrain, with
+still water and fixed surface highlights; water does not push the player.
 
+In the Worlds menu, select a save to play, edit its name/difficulty/hunger,
+or delete it after confirmation. The terrain is preserved when settings change.
+Choose a numeric seed when creating a world; the same seed recreates the same
+terrain, while leaving it blank picks a random seed. Seeds appear in the world
+list for reference.
 Worlds are saved as JSON files in `worlds/`. Packaged Windows builds save them
 under `%APPDATA%\Wildern\worlds`.
