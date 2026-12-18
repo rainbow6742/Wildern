@@ -53,8 +53,9 @@ hostile mobs.
 The inventory begins empty. Craft planks and a workbench from gathered wood,
 then craft a wooden pickaxe to mine stone, and a stone pickaxe to mine coal,
 copper, and iron. Iron pickaxes are needed for diamonds. Pickaxes speed up
-mining, but blocks still take time to break. Every inventory item has a
-dedicated, labeled slot, including empty slots. Torches and beds are also
+mining, but blocks still take time to break. Pickaxes speed mining, and the
+inventory has dedicated icon-only slots with item names shown on selection
+or hover. Combat includes a visible swing animation. Torches and beds are also
 craftable in the inventory screen. The world extends
 east in generated sections as you explore. Falls of 12 blocks or more cause
 damage; death returns you to your placed bed or original spawn. Clouds are

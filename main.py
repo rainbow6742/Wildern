@@ -701,6 +701,9 @@ class Player:
         self.selected_slot = 0
         self.selected = None
         self.attack_cooldown = 0
+        self.attack_animation_timer = 0
+        self.attack_animation_duration = 0.24
+        self.attack_direction = 1
 
     def rect(self):
         return pygame.Rect(int(self.x - self.w / 2), int(self.y), self.w, self.h)
@@ -733,6 +736,9 @@ class Player:
     def take_damage(self, amount):
         protection = ARMOR_PROTECTION.get(self.armor, 0)
         self.health = max(0, self.health - amount * (1 - protection))
+
+    def update_attack_animation(self, dt):
+        self.attack_animation_timer = max(0, self.attack_animation_timer - dt)
 
     def is_underwater(self, world):
         head_x = int(self.x // TILE)
@@ -826,6 +832,7 @@ class Game:
         self.look_offset = 0
         self.camera_y = 0
         self.inventory_open = False
+        self.inventory_message = ""
         self.slimes = []
         self.zombies = []
         self.fish = []
@@ -1637,9 +1644,31 @@ class Game:
             pygame.draw.line(self.screen, (235, 230, 205), (px, py + 20), (px, py + 34), 2)
         pygame.draw.rect(self.screen, tuple(max(0, c - 28) for c in char["color"]),
                          (px - 12, py + 35, 24, 6), border_radius=2)
-        pygame.draw.rect(self.screen, (221, 178, 135),
-                         (px + (10 if self.player.facing > 0 else -13), py + 20, 6, 14),
-                         border_radius=3)
+        if self.player.attack_animation_timer > 0:
+            progress = 1 - self.player.attack_animation_timer / self.player.attack_animation_duration
+            swing = -1.1 + progress * 2.2
+            direction = self.player.attack_direction
+            shoulder = (px + direction * 8, py + 25)
+            hand = (int(shoulder[0] + direction * math.cos(swing) * 28),
+                    int(shoulder[1] + math.sin(swing) * 23))
+            pygame.draw.line(self.screen, (76, 52, 39), shoulder, hand, 10)
+            pygame.draw.line(self.screen, (221, 178, 135), shoulder, hand, 7)
+            blade_end = (hand[0] + direction * 16, hand[1] - 4)
+            pygame.draw.line(self.screen, (216, 224, 214), hand, blade_end, 4)
+            arc_rect = pygame.Rect(px + 4, py + 2, 52, 48)
+            if direction < 0:
+                arc_rect.x = px - 56
+                arc_start = math.pi - (swing + 0.85)
+                arc_end = math.pi - swing
+            else:
+                arc_start = swing
+                arc_end = swing + 0.85
+            pygame.draw.arc(self.screen, (255, 229, 143), arc_rect,
+                            arc_start, arc_end, 4)
+        else:
+            pygame.draw.rect(self.screen, (221, 178, 135),
+                             (px + (10 if self.player.facing > 0 else -13),
+                              py + 20, 6, 14), border_radius=3)
         pygame.draw.circle(self.screen, (221, 178, 135), (px, py + 10), 11)
         pygame.draw.arc(self.screen, (79, 53, 38), (px - 11, py, 22, 16), 0, math.pi, 4)
         eye_x = px + (4 if self.player.facing > 0 else -4)
@@ -1734,10 +1763,75 @@ class Game:
         pygame.draw.rect(self.screen, color, icon, border_radius=4)
         pygame.draw.rect(self.screen, tuple(max(0, c - 35) for c in color),
                          icon, 2, border_radius=4)
-        glyph = item[:1].upper()
-        label_color = (164, 170, 160) if muted else (247, 247, 237)
-        label = self.small.render(glyph, True, label_color)
-        self.screen.blit(label, label.get_rect(center=icon.center))
+        detail = tuple(min(255, channel + 45) for channel in color)
+        shadow = tuple(max(0, channel - 50) for channel in color)
+        if item in PICKAXE_TIERS:
+            pygame.draw.line(self.screen, (104, 73, 48),
+                             (icon.left + 6, icon.bottom - 4),
+                             (icon.right - 5, icon.top + 6), 4)
+            pygame.draw.line(self.screen, detail,
+                             (icon.left + 4, icon.top + 8),
+                             (icon.right - 3, icon.top + 5), 5)
+        elif item in ARMOR_PROTECTION:
+            pygame.draw.polygon(self.screen, detail, (
+                (icon.centerx, icon.top + 4), (icon.right - 4, icon.top + 8),
+                (icon.right - 6, icon.bottom - 7), (icon.centerx, icon.bottom - 3),
+                (icon.left + 6, icon.bottom - 7), (icon.left + 4, icon.top + 8),
+            ))
+            pygame.draw.line(self.screen, shadow,
+                             (icon.centerx, icon.top + 7),
+                             (icon.centerx, icon.bottom - 6), 2)
+        elif item in ("fish", "squid", "larom"):
+            pygame.draw.ellipse(self.screen, detail,
+                                (icon.left + 4, icon.top + 7, 16, 11))
+            pygame.draw.polygon(self.screen, shadow, (
+                (icon.right - 6, icon.centery),
+                (icon.right - 2, icon.top + 6),
+                (icon.right - 2, icon.bottom - 6),
+            ))
+            pygame.draw.circle(self.screen, (245, 240, 218),
+                               (icon.left + 9, icon.centery), 2)
+        elif item == "apple":
+            pygame.draw.circle(self.screen, detail, (icon.centerx, icon.centery + 2), 8)
+            pygame.draw.line(self.screen, shadow, (icon.centerx, icon.top + 7),
+                             (icon.centerx + 2, icon.top + 3), 2)
+            pygame.draw.ellipse(self.screen, (113, 180, 83),
+                                (icon.centerx + 1, icon.top + 3, 8, 4))
+        elif item in ("wood", "planks", "workbench"):
+            for offset in (7, 14, 21):
+                pygame.draw.line(self.screen, shadow,
+                                 (icon.left + 3, icon.top + offset),
+                                 (icon.right - 3, icon.top + offset), 2)
+        elif item == "leaf":
+            for point in ((8, 8), (17, 7), (11, 16), (19, 17)):
+                pygame.draw.circle(self.screen, detail,
+                                   (icon.left + point[0], icon.top + point[1]), 3)
+        elif item == "torch":
+            pygame.draw.line(self.screen, shadow,
+                             (icon.centerx, icon.bottom - 4),
+                             (icon.centerx, icon.top + 9), 4)
+            pygame.draw.polygon(self.screen, (255, 224, 112), (
+                (icon.centerx, icon.top + 2), (icon.centerx + 5, icon.top + 10),
+                (icon.centerx, icon.top + 13), (icon.centerx - 4, icon.top + 9),
+            ))
+        elif item == "stick":
+            pygame.draw.line(self.screen, detail,
+                             (icon.left + 6, icon.bottom - 5),
+                             (icon.right - 5, icon.top + 5), 4)
+        elif item in ORE_TILES or item == "coal":
+            for ox, oy in ((8, 8), (17, 10), (12, 17), (19, 19)):
+                pygame.draw.circle(self.screen, detail,
+                                   (icon.left + ox, icon.top + oy), 2)
+        elif item in ("stone", "deepslate", "dirt", "sand"):
+            pygame.draw.line(self.screen, detail, (icon.left + 5, icon.top + 8),
+                             (icon.right - 5, icon.top + 8), 2)
+            pygame.draw.line(self.screen, shadow, (icon.left + 5, icon.bottom - 8),
+                             (icon.right - 5, icon.bottom - 8), 2)
+        elif item == "bed":
+            pygame.draw.rect(self.screen, detail,
+                             (icon.left + 4, icon.centery, 17, 6), border_radius=2)
+            pygame.draw.rect(self.screen, (240, 220, 184),
+                             (icon.left + 5, icon.centery - 4, 7, 5), border_radius=2)
 
     def draw_hotbar(self):
         slot_size, gap = 48, 6
@@ -1872,11 +1966,6 @@ class Game:
             pygame.draw.rect(self.screen, (123, 137, 125), rect, 2, border_radius=5)
             count = self.player.inventory.get(item, 0)
             self.item_icon(item, rect, muted=not count)
-            slot_label = self.tiny.render(
-                ITEM_SLOT_LABELS[item], True,
-                (229, 232, 214) if count else (154, 164, 155))
-            self.screen.blit(
-                slot_label, slot_label.get_rect(center=(rect.centerx, rect.bottom - 7)))
             if count:
                 count_label = self.small.render(str(count), True, (255, 255, 255))
                 count_rect = count_label.get_rect(topright=(rect.right - 3, rect.top + 2))
@@ -1886,6 +1975,9 @@ class Game:
             if rect.collidepoint(pygame.mouse.get_pos()):
                 self.draw_tooltip(item.replace("_", " ").title(), pygame.mouse.get_pos())
 
+        if self.inventory_message:
+            label = self.small.render(self.inventory_message, True, (242, 235, 205))
+            self.screen.blit(label, (100, 463))
         pygame.draw.line(self.screen, (112, 124, 112), (490, 116), (490, 475), 2)
         self.screen.blit(self.small.render("CRAFTING", True, (219, 228, 213)), (515, 119))
         has_workbench = self.player.inventory["workbench"] > 0
@@ -1954,6 +2046,7 @@ class Game:
         if output not in ARMOR_PROTECTION:
             self.assign_hotbar(output)
         self.message = f"Crafted {name}"
+        self.inventory_message = self.message
         self.message_timer = 2
 
     def assign_hotbar(self, item):
@@ -2121,6 +2214,8 @@ class Game:
         if self.player.attack_cooldown > 0:
             return
         self.player.attack_cooldown = 0.35
+        self.player.attack_animation_timer = self.player.attack_animation_duration
+        self.player.attack_direction = self.player.facing
         candidates = []
         for enemies in self.mobs():
             for enemy in enemies:
@@ -2162,12 +2257,15 @@ class Game:
                             self.player.inventory[self.player.armor] += 1
                         self.player.armor = item
                         self.message = f"Equipped {ITEM_SLOT_LABELS[item]}"
+                        self.inventory_message = self.message
                         self.message_timer = 1.5
                     else:
                         self.player.hotbar[self.player.selected_slot] = item
                         self.player.selected = item
+                        self.inventory_message = f"Selected {ITEM_SLOT_LABELS[item]}"
                 else:
                     self.message = f"{item.replace('_', ' ').title()} (0)"
+                    self.inventory_message = self.message
                     self.message_timer = 1.5
                 return
         for index, (_, _, _, _) in enumerate(RECIPES):
@@ -2296,6 +2394,7 @@ class Game:
                 self.update_mining(dt)
                 self.update_mining_particles(dt)
                 self.player.attack_cooldown = max(0, self.player.attack_cooldown - dt)
+                self.player.update_attack_animation(dt)
                 self.water_update_timer += dt
                 while self.water_update_timer >= WATER_UPDATE_INTERVAL:
                     self.world.update_water()
