@@ -81,7 +81,7 @@ WATER_UPDATE_INTERVAL = 0.18
 LAVA_UPDATE_INTERVAL = 0.36
 MAX_LAVA_FALL = 14
 MAX_LAVA_SPREAD = 3
-LAVA_GENERATION_VERSION = 1
+LAVA_GENERATION_VERSION = 2
 CAVE_BACKGROUND_DEPTH = 5
 NATURAL_REGEN_RATE = 1.0
 FOOD_REGEN_RATE = 3.0
@@ -315,6 +315,27 @@ class World:
                             self.tiles[x][y] = "lava"
                         else:
                             self.tiles[x][y] = None
+        self._place_lava_vent(surface)
+
+    def _place_lava_vent(self, surface=None):
+        surface = surface or self.surface
+        center_x = self.width // 2
+        center_y = min(WORLD_H - 8, max(36, surface[center_x] + 11))
+        existing_lava = sum(
+            self.get(x, y) in LAVA_TILES
+            for x in range(max(0, center_x - 5), min(self.width, center_x + 6))
+            for y in range(center_y - 3, center_y + 4)
+        )
+        if existing_lava >= 8:
+            return
+        for x in range(max(0, center_x - 5), min(self.width, center_x + 6)):
+            for y in range(center_y - 3, center_y + 4):
+                inside_pool = (
+                    ((x - center_x) / 5) ** 2
+                    + ((y - center_y) / 3) ** 2 <= 1
+                )
+                if (inside_pool and y > surface[x] + 8 and y < WORLD_H - 1):
+                    self.tiles[x][y] = "lava" if y >= center_y else None
 
     def _migrate_lava(self):
         rng = random.Random(self.seed + 481516)
@@ -514,9 +535,10 @@ class World:
                     world.tiles[x][y] = tile
             for x in range(world.width):
                 world.tiles[x][WORLD_H - 1] = "bedrock"
-        if (data.get("lava_generation_version", 0) < LAVA_GENERATION_VERSION
-                and not any(tile in LAVA_TILES for col in world.tiles for tile in col)):
-            world._migrate_lava()
+        if data.get("lava_generation_version", 0) < LAVA_GENERATION_VERSION:
+            if not any(tile in LAVA_TILES for col in world.tiles for tile in col):
+                world._migrate_lava()
+            world._place_lava_vent()
         world.water_flow = {}
         world.lava_flow = {}
         for entry, tile, flow_map, max_fall, max_spread in (

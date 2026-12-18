@@ -64,16 +64,18 @@ and river channels are carved into the terrain with sandy banks. Water visibly
 animates, falls into open spaces, and spreads a limited distance when blocked,
 so it cannot flood the whole world; it does not push the player, and falling
 into water cancels fall damage. Underground lava also flows and can be swum
-through, but slows upward movement and deals 15 HP/s; Laroms in lava attack for
-10 damage. Wood, stone, iron, and diamond armor can be crafted at a workbench,
-equipped from the inventory, and each tier reduces incoming damage. Health
-naturally regenerates at 1 HP/s. Eating an apple grants Regeneration I for 100
-seconds, adding 3 HP/s; the effect and remaining time appear at the screen
-edge. Staying fully underwater for 15 seconds starts drowning at 8 HP/s, with
-an underwater warning and a numbered damage counter. World creation and world
+through; a guaranteed lava vent sits underground near the world center, with
+additional deep pools. Lava slows upward movement and deals 15 HP/s; Laroms in
+lava attack for 10 damage. Wood, stone, iron, and diamond armor can be crafted
+at a workbench and equipped from the inventory; each tier reduces incoming
+damage. Health naturally regenerates at 1 HP/s. Eating an apple grants
+Regeneration I for 100 seconds, adding 3 HP/s; the effect and remaining time
+appear at the screen edge. Staying fully underwater for 15 seconds starts
+drowning at 8 HP/s, with an underwater warning and a numbered damage counter.
+World creation and world
 settings include a Keep Inventory on Death option; when disabled, death clears
-carried items and the hotbar. Older world saves gain lava pools in empty cave
-spaces when loaded.
+carried items and the hotbar. Older saves are updated to include the central
+lava vent.
 
 In the Worlds menu, select a save to play, edit its name/difficulty/hunger,
 or delete it after confirmation. The pause menu can also edit the current world
