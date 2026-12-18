@@ -35,7 +35,7 @@ cd /root/wildern
 - Mine: hold the left mouse button; blocks crack and shed particles as they break
   (mining requires a clear line of sight)
 - Place: right mouse button
-- Attack nearby monsters: F or click a slime or zombie
+- Hold F to keep attacking; click a nearby mob to strike it
 - Open inventory/crafting: I
 - Pause / resume: Escape
 - Eat an apple: R

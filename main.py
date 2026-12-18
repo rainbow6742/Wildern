@@ -2395,6 +2395,9 @@ class Game:
                 self.update_mining_particles(dt)
                 self.player.attack_cooldown = max(0, self.player.attack_cooldown - dt)
                 self.player.update_attack_animation(dt)
+                if (not self.inventory_open and keys[pygame.K_f]
+                        and self.player.attack_cooldown <= 0):
+                    self.attack()
                 self.water_update_timer += dt
                 while self.water_update_timer >= WATER_UPDATE_INTERVAL:
                     self.world.update_water()
