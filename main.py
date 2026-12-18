@@ -89,8 +89,8 @@ FOOD_REGEN_DURATION = 100.0
 DROWNING_GRACE_PERIOD = 15.0
 DROWNING_DAMAGE_RATE = 8.0
 LAVA_DAMAGE_RATE = 15.0
-DAY_LENGTH = 180.0
-NIGHT_LENGTH = 90.0
+DAY_LENGTH = 60.0
+NIGHT_LENGTH = 45.0
 NIGHT_START = DAY_LENGTH
 DAY_CYCLE_LENGTH = DAY_LENGTH + NIGHT_LENGTH
 ARMOR_PROTECTION = {
@@ -778,9 +778,9 @@ class Player:
             self.y -= self.vy * dt
             if self.vy > 0:
                 self.on_ground = True
-                if self.fall_distance >= 10 * TILE and not fell_into_water:
+                if self.fall_distance >= 12 * TILE and not fell_into_water:
                     blocks_fallen = self.fall_distance / TILE
-                    damage = min(75, max(5, int((blocks_fallen - 9) * 5)))
+                    damage = min(75, max(5, int((blocks_fallen - 11) * 5)))
                     self.take_damage(damage)
                     self.fall_speed = self.vy
                 self.fall_distance = 0
@@ -1689,7 +1689,7 @@ class Game:
 
         if night_strength:
             shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            shade.fill((8, 13, 35, int(95 * night_strength)))
+            shade.fill((8, 13, 35, int(130 * night_strength)))
             self.screen.blit(shade, (0, 0))
         self.draw_hud()
         if self.inventory_open:

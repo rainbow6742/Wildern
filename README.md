@@ -47,15 +47,16 @@ Worlds have caves, underground coal/iron/copper/diamond, lakes and rivers,
 deep slate, and an unbreakable bedrock floor. Trees and leaves are mineable
 but walk-through. Normal and Hard worlds contain hostile slimes; zombies appear
 at night. A day/night cycle shows the sun during the day and the moon and stars
-at night. Passive fish and squid can appear in water at any time, and can be
-attacked along with the hostile mobs.
+at night (60 seconds of day followed by 45 seconds of night). Passive fish and
+squid can appear in water at any time, and can be attacked along with the
+hostile mobs.
 The inventory begins empty. Craft planks and a workbench from gathered wood,
 then craft a wooden pickaxe to mine stone, and a stone pickaxe to mine coal,
 copper, and iron. Iron pickaxes are needed for diamonds. Pickaxes speed up
 mining, but blocks still take time to break. Every inventory item has a
 dedicated, labeled slot, including empty slots. Torches and beds are also
 craftable in the inventory screen. The world extends
-east in generated sections as you explore. Falls of 10 blocks or more cause
+east in generated sections as you explore. Falls of 12 blocks or more cause
 damage; death returns you to your placed bed or original spawn. Clouds are
 blocky and the dark cave backdrop starts five blocks below the surface. Lakes
 and river channels are carved into the terrain with sandy banks. Water visibly
