@@ -10,7 +10,7 @@ import pygame
 
 WIDTH, HEIGHT = 960, 540
 TILE = 32
-WORLD_W, WORLD_H = 160, 50
+WORLD_W, WORLD_H = 600, 64
 if getattr(sys, "frozen", False):
     SAVE_DIR = Path(os.environ.get("APPDATA", Path.home())) / "Wildern" / "worlds"
 else:
@@ -21,10 +21,40 @@ COLORS = {
     "grass": (82, 143, 55),
     "dirt": (125, 83, 48),
     "stone": (118, 122, 127),
+    "deepslate": (65, 72, 81),
     "wood": (142, 96, 52),
     "leaf": (54, 125, 53),
     "sand": (211, 190, 119),
+    "water": (47, 137, 199),
+    "bedrock": (38, 40, 46),
+    "coal": (47, 48, 51),
+    "iron": (191, 137, 105),
+    "copper": (192, 111, 66),
+    "diamond": (74, 221, 213),
+    "planks": (187, 139, 77),
+    "workbench": (153, 101, 55),
+    "torch": (246, 190, 74),
+    "apple": (207, 63, 53),
+    "slime": (91, 207, 106),
+    "stick": (177, 127, 71),
+    "wood_pickaxe": (180, 138, 82),
+    "iron_pickaxe": (192, 201, 202),
 }
+ITEMS = tuple(COLORS)
+HOTBAR_SIZE = 9
+SOLID_TILES = {
+    "grass", "dirt", "stone", "deepslate", "sand", "bedrock",
+    "coal", "iron", "copper", "diamond", "planks", "workbench",
+}
+ORE_TILES = ("coal", "iron", "copper", "diamond")
+RECIPES = (
+    ("Planks", "planks", {"wood": 1}, 4),
+    ("Sticks x4", "stick", {"planks": 2}, 4),
+    ("Workbench", "workbench", {"planks": 4}, 1),
+    ("Torch x4", "torch", {"coal": 1, "wood": 1}, 4),
+    ("Wood pickaxe", "wood_pickaxe", {"planks": 3, "stick": 2}, 1),
+    ("Iron pickaxe", "iron_pickaxe", {"iron": 3, "stick": 2}, 1),
+)
 
 CHARACTERS = [
     {"name": "Ranger", "color": (70, 145, 220), "speed": 1.08},
@@ -67,43 +97,94 @@ class World:
     def generate(self):
         rng = random.Random(self.seed)
         surface = []
-        h = WORLD_H - 17
+        h = 25
         for x in range(WORLD_W):
             h += rng.choice([-1, 0, 0, 0, 1])
-            h = clamp(h, 24, 34)
+            h += round(math.sin(x / 19) * 0.28 + math.sin(x / 53) * 0.2)
+            h = clamp(h, 18, 33)
             surface.append(h)
 
         for x, top in enumerate(surface):
-            biome = "sand" if (x + self.seed) % 47 == 0 else "land"
             for y in range(WORLD_H):
                 if y == top:
-                    self.tiles[x][y] = "sand" if biome == "sand" else "grass"
+                    self.tiles[x][y] = "grass"
                 elif y > top:
-                    if biome == "sand" and y < top + 4:
-                        self.tiles[x][y] = "sand"
-                    elif y < top + 5:
+                    if y < top + 5:
                         self.tiles[x][y] = "dirt"
+                    elif y >= 43:
+                        self.tiles[x][y] = "deepslate"
                     else:
                         self.tiles[x][y] = "stone"
 
-        for x in range(8, WORLD_W - 8, 7):
-            if rng.random() < 0.42:
-                top = next((y for y in range(WORLD_H) if self.tiles[x][y]), WORLD_H - 1)
-                trunk_y = top - 1
-                for y in range(trunk_y - 3, trunk_y + 1):
-                    if 0 <= y < WORLD_H:
-                        self.tiles[x][y] = "wood"
-                for oy in (-5, -4, -3):
-                    for ox in (-2, -1, 0, 1, 2):
-                        tx, ty = x + ox, trunk_y + oy
-                        if 0 <= tx < WORLD_W and 0 <= ty < WORLD_H:
-                            if abs(ox) + abs(oy) < 6:
-                                self.tiles[tx][ty] = "leaf"
+        self._generate_water(surface, rng)
+        self._generate_caves(surface, rng)
+        self._generate_ores(surface, rng)
+        self._generate_trees(surface, rng)
+        for x in range(WORLD_W):
+            self.tiles[x][WORLD_H - 1] = "bedrock"
+
+    def _generate_water(self, surface, rng):
+        zones = []
+        for _ in range(WORLD_W // 90):
+            center = rng.randrange(35, WORLD_W - 35)
+            width = rng.randrange(5, 15)
+            zones.append((center, width, rng.choice((2, 3, 4))))
+        for center, width, depth in zones:
+            waterline = surface[center] + 1
+            for x in range(max(1, center - width), min(WORLD_W - 1, center + width + 1)):
+                falloff = 1 - abs(x - center) / (width + 1)
+                dig = max(1, round(depth * falloff))
+                floor = surface[x] + dig
+                for y in range(surface[x], floor):
+                    self.tiles[x][y] = None
+                for y in range(floor, min(waterline + 1, floor + 3)):
+                    if 0 <= y < WORLD_H - 1:
+                        self.tiles[x][y] = "water"
+
+    def _generate_caves(self, surface, rng):
+        for _ in range(WORLD_W // 6):
+            x = rng.randrange(2, WORLD_W - 2)
+            y = rng.randrange(30, WORLD_H - 7)
+            steps = rng.randrange(12, 45)
+            for _ in range(steps):
+                radius = rng.choice((1, 1, 2))
+                for ox in range(-radius, radius + 1):
+                    for oy in range(-radius, radius + 1):
+                        tx, ty = x + ox, y + oy
+                        if (0 <= tx < WORLD_W and surface[tx] + 6 < ty < WORLD_H - 2
+                                and ox * ox + oy * oy <= radius * radius + 1):
+                            self.tiles[tx][ty] = None
+                x = clamp(x + rng.choice((-1, 0, 1)), 1, WORLD_W - 2)
+                y = clamp(y + rng.choice((-1, 0, 1)), 29, WORLD_H - 3)
+
+    def _generate_ores(self, surface, rng):
+        for ore, count in (("coal", 500), ("iron", 330), ("copper", 330), ("diamond", 85)):
+            for _ in range(count):
+                x = rng.randrange(WORLD_W)
+                min_y = max(48 if ore == "diamond" else 34, surface[x] + 8)
+                y = rng.randrange(min_y, WORLD_H - 2)
+                if self.tiles[x][y] in ("stone", "deepslate"):
+                    self.tiles[x][y] = ore
+
+    def _generate_trees(self, surface, rng):
+        for x in range(4, WORLD_W - 4, 5):
+            if rng.random() >= 0.42:
+                continue
+            ground_y = surface[x]
+            trunk_top = ground_y - rng.randrange(4, 7)
+            for y in range(trunk_top, ground_y):
+                self.tiles[x][y] = "wood"
+            for oy in range(-2, 3):
+                for ox in range(-3, 4):
+                    tx, ty = x + ox, trunk_top + oy
+                    if (0 <= tx < WORLD_W and 0 <= ty < WORLD_H - 1
+                            and abs(ox) + abs(oy) < 5 and not self.tiles[tx][ty]):
+                        self.tiles[tx][ty] = "leaf"
 
     def get(self, tx, ty):
         if 0 <= tx < WORLD_W and 0 <= ty < WORLD_H:
             return self.tiles[tx][ty]
-        return "stone" if ty >= WORLD_H else None
+        return "bedrock" if ty >= WORLD_H else None
 
     def set(self, tx, ty, tile):
         if 0 <= tx < WORLD_W and 0 <= ty < WORLD_H:
@@ -130,6 +211,8 @@ class World:
                 "hunger": player.hunger,
                 "inventory": player.inventory,
                 "selected": player.selected,
+                "selected_slot": player.selected_slot,
+                "hotbar": player.hotbar,
             }
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
@@ -138,20 +221,72 @@ class World:
     def load(cls, path):
         data = json.loads(path.read_text(encoding="utf-8"))
         world = cls(data["name"], data["difficulty"], data["hunger"], data["seed"])
-        world.tiles = data["tiles"]
+        saved_tiles = data["tiles"]
+        if (len(saved_tiles) == WORLD_W
+                and all(len(column) == WORLD_H for column in saved_tiles)):
+            world.tiles = saved_tiles
+        else:
+            for x, column in enumerate(saved_tiles[:WORLD_W]):
+                for y, tile in enumerate(column[:WORLD_H - 1]):
+                    world.tiles[x][y] = tile
+            for x in range(WORLD_W):
+                world.tiles[x][WORLD_H - 1] = "bedrock"
         world.player_data = data.get("player")
         return world
+
+
+class Slime:
+    def __init__(self, x, y, difficulty):
+        self.x = float(x)
+        self.y = float(y)
+        self.vx = 0
+        self.vy = 0
+        self.health = 2 if difficulty == "Normal" else 3
+        self.jump_timer = random.uniform(0.5, 2.0)
+        self.attack_timer = 0
+
+    def rect(self):
+        return pygame.Rect(int(self.x - 13), int(self.y), 26, 22)
+
+    def update(self, world, player, dt):
+        direction = 1 if player.x > self.x else -1
+        self.jump_timer -= dt
+        if self.jump_timer <= 0:
+            self.vx = direction * 80
+            self.vy = -260
+            self.jump_timer = random.uniform(1.0, 2.2)
+        self.x += self.vx * dt
+        self.vy = min(650, self.vy + 950 * dt)
+        self.y += self.vy * dt
+        rect = self.rect()
+        tile_y = (rect.bottom - 1) // TILE
+        for tx in range(max(0, rect.left // TILE), min(WORLD_W, rect.right // TILE + 1)):
+            if world.get(tx, tile_y) in SOLID_TILES:
+                self.y = tile_y * TILE - rect.height
+                self.vy = 0
+                break
+        self.x = clamp(self.x, 20, WORLD_W * TILE - 20)
+        self.attack_timer = max(0, self.attack_timer - dt)
+        if self.rect().colliderect(player.rect()) and self.attack_timer == 0:
+            player.health = max(0, player.health - 8)
+            self.attack_timer = 1.0
 
 
 class Player:
     def __init__(self, world, character):
         self.character = character
-        self.x = WORLD_W * TILE // 2
-        surface_y = next(
-            (y * TILE for y in range(WORLD_H) if world.get(WORLD_W // 2, y)),
-            HEIGHT - 100,
+        center = WORLD_W // 2
+        spawn_x = next(
+            (x for radius in range(WORLD_W)
+             for x in (center - radius, center + radius)
+             if 0 <= x < WORLD_W and any(world.get(x, y) == "grass"
+                                         for y in range(WORLD_H // 2))),
+            center,
         )
-        self.y = max(40, surface_y - 64)
+        ground_y = next((y for y in range(WORLD_H // 2)
+                         if world.get(spawn_x, y) == "grass"), 24)
+        self.x = spawn_x * TILE + TILE // 2
+        self.y = max(40, ground_y * TILE - 48)
         self.w, self.h = 24, 48
         self.vx = 0
         self.vy = 0
@@ -159,8 +294,11 @@ class Player:
         self.facing = 1
         self.health = 100
         self.hunger = 100
-        self.inventory = {"dirt": 8, "stone": 4, "wood": 2, "leaf": 0, "sand": 0}
-        self.selected = "dirt"
+        self.inventory = {item: 0 for item in ITEMS}
+        self.hotbar = [""] * HOTBAR_SIZE
+        self.selected_slot = 0
+        self.selected = None
+        self.attack_cooldown = 0
 
     def rect(self):
         return pygame.Rect(int(self.x - self.w / 2), int(self.y), self.w, self.h)
@@ -169,9 +307,17 @@ class Player:
         rect = self.rect()
         for ty in range(max(0, rect.top // TILE), min(WORLD_H, (rect.bottom - 1) // TILE + 1)):
             for tx in range(max(0, rect.left // TILE), min(WORLD_W, (rect.right - 1) // TILE + 1)):
-                if world.get(tx, ty):
+                if world.get(tx, ty) in SOLID_TILES:
                     if rect.colliderect(pygame.Rect(tx * TILE, ty * TILE, TILE, TILE)):
                         return True
+        return False
+
+    def in_water(self, world):
+        rect = self.rect()
+        for ty in range(max(0, rect.top // TILE), min(WORLD_H, rect.bottom // TILE + 1)):
+            for tx in range(max(0, rect.left // TILE), min(WORLD_W, rect.right // TILE + 1)):
+                if world.get(tx, ty) == "water":
+                    return True
         return False
 
     def update(self, world, keys, dt, world_name):
@@ -181,7 +327,9 @@ class Player:
         if move:
             self.facing = move
         self.vx = move * 210 * self.character["speed"]
-        if (keys[pygame.K_w] or keys[pygame.K_UP] or keys[pygame.K_SPACE]) and self.on_ground:
+        swimming = self.in_water(world)
+        if ((keys[pygame.K_w] or keys[pygame.K_UP] or keys[pygame.K_SPACE])
+                and (self.on_ground or swimming)):
             self.vy = -430
 
         self.x += self.vx * dt
@@ -189,7 +337,9 @@ class Player:
             self.x -= self.vx * dt
             self.vx = 0
 
-        self.vy = min(700, self.vy + 1100 * dt)
+        self.vy = min(700, self.vy + (350 if swimming else 1100) * dt)
+        if swimming:
+            self.vy = max(self.vy, -150)
         self.y += self.vy * dt
         if self.collides(world):
             self.y -= self.vy * dt
@@ -200,14 +350,7 @@ class Player:
             self.on_ground = False
 
         self.x = clamp(self.x, self.w / 2, WORLD_W * TILE - self.w / 2)
-        if self.y > WORLD_H * TILE:
-            self.health -= 25
-            self.y = 100
-            self.vy = 0
 
-        difficulty_damage = {"Peaceful": 0, "Normal": 1, "Hard": 3}[world_name]
-        if world_name != "Peaceful":
-            self.health -= difficulty_damage * dt * 0.15
 
 
 class Game:
@@ -232,6 +375,9 @@ class Game:
         self.message_timer = 0
         self.look_offset = 0
         self.camera_y = 0
+        self.inventory_open = False
+        self.slimes = []
+        self.world_tick = 0
 
     def setup_buttons(self):
         cx = WIDTH // 2
@@ -289,9 +435,25 @@ class Game:
             self.player.health = saved_player.get("health", 100)
             self.player.hunger = saved_player.get("hunger", 100)
             self.player.inventory.update(saved_player.get("inventory", {}))
+            self.player.hotbar = saved_player.get("hotbar", [""] * HOTBAR_SIZE)
+            self.player.selected_slot = saved_player.get("selected_slot", 0)
             if saved_player.get("selected") in self.player.inventory:
                 self.player.selected = saved_player["selected"]
+            else:
+                self.player.selected = self.player.hotbar[self.player.selected_slot]
+            if self.player.selected and not any(self.player.hotbar):
+                self.player.hotbar[0] = self.player.selected
+        self.slimes = []
+        if self.difficulty != "Peaceful":
+            rng = random.Random(self.world.seed + 23)
+            for _ in range(7 if self.difficulty == "Normal" else 12):
+                tx = rng.randrange(12, WORLD_W - 12)
+                ground_y = next((y for y in range(WORLD_H)
+                                 if self.world.get(tx, y) in ("grass", "sand")), 24)
+                self.slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22,
+                                         self.difficulty))
         self.state = "playing"
+        self.inventory_open = False
         self.camera_x = clamp(self.player.x - WIDTH // 2, 0, WORLD_W * TILE - WIDTH)
         self.camera_y = clamp(self.player.y - HEIGHT * 0.58, 0, WORLD_H * TILE - HEIGHT)
         self.look_offset = 0
@@ -334,9 +496,24 @@ class Game:
                 return
 
     def draw_menu(self):
-        self.screen.fill((52, 75, 94))
-        title = self.title_font.render("WILDERN", True, (238, 241, 232))
-        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 120)))
+        self.screen.fill((30, 47, 57))
+        for i in range(0, WIDTH, TILE):
+            pygame.draw.rect(self.screen, (36 + (i // TILE % 2) * 5, 65, 66),
+                             (i, HEIGHT - 105, TILE, 105))
+        pygame.draw.rect(self.screen, (82, 143, 55), (0, HEIGHT - 112, WIDTH, 18))
+        pygame.draw.rect(self.screen, (125, 83, 48), (0, HEIGHT - 94, WIDTH, 94))
+        for x in range(38, WIDTH, 118):
+            pygame.draw.line(self.screen, (48, 113, 48), (x, HEIGHT - 111), (x, HEIGHT - 128), 3)
+            pygame.draw.circle(self.screen, (54, 125, 53), (x, HEIGHT - 140), 27)
+            pygame.draw.circle(self.screen, (71, 146, 63), (x - 10, HEIGHT - 148), 12)
+        pygame.draw.rect(self.screen, (25, 38, 42), (WIDTH // 2 - 235, 65, 470, 340),
+                         border_radius=18)
+        pygame.draw.rect(self.screen, (145, 178, 132), (WIDTH // 2 - 235, 65, 470, 340),
+                         3, border_radius=18)
+        title = self.title_font.render("WILDERN", True, (232, 210, 145))
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 125)))
+        subtitle = self.small.render("GATHER • BUILD • EXPLORE", True, (205, 222, 209))
+        self.screen.blit(subtitle, subtitle.get_rect(center=(WIDTH // 2, 170)))
         for button in self.buttons:
             button.draw(self.screen, self.font)
 
@@ -406,6 +583,18 @@ class Game:
                     pygame.draw.line(self.screen, (92, 59, 34), (sx + 8, sy), (sx + 8, sy + TILE), 3)
                 elif tile == "leaf":
                     pygame.draw.circle(self.screen, (76, 145, 67), (sx + 16, sy + 16), 7)
+                elif tile in ORE_TILES:
+                    for ox, oy in ((8, 9), (21, 21), (15, 13)):
+                        pygame.draw.circle(self.screen, COLORS[tile], (sx + ox, sy + oy), 4)
+                elif tile == "deepslate":
+                    pygame.draw.line(self.screen, (87, 94, 103), (sx + 5, sy + 9), (sx + 25, sy + 7), 2)
+                    pygame.draw.line(self.screen, (46, 52, 60), (sx + 8, sy + 23), (sx + 27, sy + 20), 2)
+                elif tile == "water":
+                    pygame.draw.line(self.screen, (121, 205, 235), (sx + 3, sy + 8), (sx + 26, sy + 8), 2)
+                    pygame.draw.line(self.screen, (31, 102, 166), (sx + 8, sy + 25), (sx + 29, sy + 25), 2)
+                elif tile == "bedrock":
+                    pygame.draw.line(self.screen, (74, 77, 84), (sx + 3, sy + 7), (sx + 16, sy + 13), 3)
+                    pygame.draw.line(self.screen, (23, 25, 30), (sx + 15, sy + 21), (sx + 29, sy + 28), 3)
                 pygame.draw.rect(self.screen, (0, 0, 0), rect, 1)
 
         self.draw_decorations()
@@ -413,63 +602,205 @@ class Game:
         px = int(self.player.x - self.camera_x)
         py = int(self.player.y - self.camera_y)
         char = self.player.character
-        pygame.draw.rect(self.screen, char["color"], (px - 12, py + 14, 24, 34), border_radius=5)
+        pygame.draw.ellipse(self.screen, (60, 67, 55), (px - 17, py + 42, 34, 9))
+        pygame.draw.rect(self.screen, (52, 65, 81), (px - 10, py + 38, 8, 9), border_radius=3)
+        pygame.draw.rect(self.screen, (52, 65, 81), (px + 2, py + 38, 8, 9), border_radius=3)
+        pygame.draw.rect(self.screen, char["color"], (px - 12, py + 14, 24, 27), border_radius=5)
+        pygame.draw.rect(self.screen, tuple(max(0, c - 28) for c in char["color"]),
+                         (px - 12, py + 35, 24, 6), border_radius=2)
+        pygame.draw.rect(self.screen, (221, 178, 135),
+                         (px + (10 if self.player.facing > 0 else -13), py + 20, 6, 14),
+                         border_radius=3)
         pygame.draw.circle(self.screen, (221, 178, 135), (px, py + 10), 11)
-        pygame.draw.rect(self.screen, (48, 53, 60),
-                         (px - 13 if self.player.facing > 0 else px + 2, py + 46, 11, 6))
+        pygame.draw.arc(self.screen, (79, 53, 38), (px - 11, py, 22, 16), 0, math.pi, 4)
+        eye_x = px + (4 if self.player.facing > 0 else -4)
+        pygame.draw.circle(self.screen, (48, 53, 60), (eye_x, py + 10), 2)
+        pygame.draw.rect(self.screen, (48, 53, 60), (px - 12, py + 45, 10, 4), border_radius=2)
+        pygame.draw.rect(self.screen, (48, 53, 60), (px + 2, py + 45, 10, 4), border_radius=2)
+
+        for slime in self.slimes:
+            sx = int(slime.x - self.camera_x)
+            sy = int(slime.y - self.camera_y)
+            pygame.draw.ellipse(self.screen, (44, 104, 57), (sx - 15, sy + 15, 30, 7))
+            pygame.draw.ellipse(self.screen, (73, 185, 97), (sx - 13, sy + 2, 26, 19))
+            pygame.draw.ellipse(self.screen, (137, 230, 143), (sx - 8, sy + 5, 9, 5))
+            pygame.draw.circle(self.screen, (35, 73, 46), (sx - 4, sy + 12), 2)
+            pygame.draw.circle(self.screen, (35, 73, 46), (sx + 5, sy + 12), 2)
 
         self.draw_hud()
+        if self.inventory_open:
+            self.draw_inventory()
 
     def draw_decorations(self):
         start_x = max(0, int(self.camera_x // TILE) - 1)
         end_x = min(WORLD_W, int((self.camera_x + WIDTH) // TILE) + 2)
         for tx in range(start_x, end_x):
-            top = next((ty for ty in range(WORLD_H) if self.world.get(tx, ty)), None)
+            top = next((ty for ty in range(WORLD_H)
+                        if self.world.get(tx, ty) in SOLID_TILES), None)
             if top is None or self.world.get(tx, top) != "grass":
-                continue
-            if (tx * 7919 + self.world.seed) % 11 not in (0, 1):
                 continue
             sx, sy = self.world_to_screen(tx, top)
             base_x, base_y = sx + TILE // 2, sy
-            pygame.draw.line(self.screen, (48, 113, 48),
-                             (base_x, base_y), (base_x, base_y - 10), 2)
-            petal = (238, 216, 111) if tx % 2 else (226, 130, 123)
-            pygame.draw.circle(self.screen, petal, (base_x, base_y - 11), 4)
-            pygame.draw.circle(self.screen, (248, 231, 173), (base_x, base_y - 11), 1)
+            detail = (tx * 7919 + self.world.seed) % 17
+            if detail < 5:
+                pygame.draw.line(self.screen, (48, 113, 48), (base_x, base_y),
+                                 (base_x - 2, base_y - 11), 2)
+                petal = (238, 216, 111) if tx % 2 else (226, 130, 123)
+                pygame.draw.circle(self.screen, petal, (base_x - 2, base_y - 12), 4)
+                pygame.draw.circle(self.screen, (248, 231, 173), (base_x - 2, base_y - 12), 1)
+            elif detail < 9:
+                pygame.draw.ellipse(self.screen, (67, 151, 59), (sx + 3, sy - 7, 13, 8))
+                pygame.draw.ellipse(self.screen, (83, 171, 69), (sx + 15, sy - 5, 14, 7))
+            elif detail == 10:
+                pygame.draw.ellipse(self.screen, (133, 115, 87), (sx + 6, sy - 5, 20, 7))
+                pygame.draw.ellipse(self.screen, (162, 146, 111), (sx + 10, sy - 7, 11, 6))
+
+    def item_icon(self, item, rect):
+        if not item:
+            return
+        color = COLORS.get(item, (210, 210, 210))
+        icon = pygame.Rect(rect.x + 13, rect.y + 10, 25, 25)
+        pygame.draw.rect(self.screen, color, icon, border_radius=4)
+        pygame.draw.rect(self.screen, tuple(max(0, c - 35) for c in color),
+                         icon, 2, border_radius=4)
+        glyph = item[:1].upper()
+        label = self.small.render(glyph, True, (247, 247, 237))
+        self.screen.blit(label, label.get_rect(center=icon.center))
+
+    def draw_hotbar(self):
+        slot_size, gap = 48, 6
+        width = HOTBAR_SIZE * slot_size + (HOTBAR_SIZE - 1) * gap + 20
+        x0 = (WIDTH - width) // 2 + 10
+        y0 = HEIGHT - slot_size - 13
+        pygame.draw.rect(self.screen, (27, 35, 40),
+                         (x0 - 10, y0 - 7, width, slot_size + 14), border_radius=8)
+        for index, item in enumerate(self.player.hotbar):
+            rect = pygame.Rect(x0 + index * (slot_size + gap), y0, slot_size, slot_size)
+            fill = (83, 123, 86) if index == self.player.selected_slot else (53, 61, 65)
+            pygame.draw.rect(self.screen, fill, rect, border_radius=5)
+            pygame.draw.rect(self.screen, (239, 226, 178) if index == self.player.selected_slot
+                             else (116, 128, 124), rect, 2, border_radius=5)
+            number = self.small.render(str(index + 1), True, (221, 226, 218))
+            self.screen.blit(number, (rect.x + 3, rect.y + 2))
+            self.item_icon(item, rect)
+            if item and self.player.inventory.get(item, 0) > 1:
+                count = self.small.render(str(self.player.inventory[item]), True, (255, 255, 255))
+                self.screen.blit(count, (rect.right - count.get_width() - 3,
+                                         rect.bottom - count.get_height() - 1))
 
     def draw_hud(self):
-        panel = pygame.Rect(14, 14, 260, 76)
+        panel = pygame.Rect(14, 14, 240, 66 if self.world.hunger else 48)
         pygame.draw.rect(self.screen, (30, 38, 44), panel, border_radius=8)
         pygame.draw.rect(self.screen, (225, 230, 224), panel, 2, border_radius=8)
         health = clamp(self.player.health / 100, 0, 1)
-        pygame.draw.rect(self.screen, (70, 70, 70), (28, 28, 200, 12), border_radius=5)
-        pygame.draw.rect(self.screen, (195, 70, 70), (28, 28, int(200 * health), 12), border_radius=5)
-        self.screen.blit(self.small.render(f"Health {int(self.player.health)}", True, (245, 245, 245)), (28, 43))
-
+        pygame.draw.rect(self.screen, (70, 70, 70), (28, 27, 200, 12), border_radius=5)
+        pygame.draw.rect(self.screen, (195, 70, 70), (28, 27, int(200 * health), 12), border_radius=5)
+        self.screen.blit(self.small.render(f"Health {int(self.player.health)}", True,
+                                           (245, 245, 245)), (28, 42))
         if self.world.hunger:
             hunger = clamp(self.player.hunger / 100, 0, 1)
-            pygame.draw.rect(self.screen, (70, 70, 70), (28, 64, 200, 9), border_radius=5)
-            pygame.draw.rect(self.screen, (220, 166, 62), (28, 64, int(200 * hunger), 9), border_radius=5)
-
-        hotbar = pygame.Rect(14, HEIGHT - 58, 560, 44)
-        pygame.draw.rect(self.screen, (30, 38, 44), hotbar, border_radius=7)
-        x = 20
-        for tile in ("dirt", "stone", "wood", "leaf", "sand"):
-            rect = pygame.Rect(x, HEIGHT - 52, 96, 32)
-            selected = tile == self.player.selected
-            pygame.draw.rect(self.screen, (75, 120, 90) if selected else (70, 74, 78),
-                             rect, border_radius=5)
-            pygame.draw.rect(self.screen, (235, 238, 232), rect, 2, border_radius=5)
-            label = self.small.render(f"{tile} {self.player.inventory[tile]}", True, (245, 245, 245))
-            self.screen.blit(label, label.get_rect(center=rect.center))
-            x += 108
-
+            pygame.draw.rect(self.screen, (70, 70, 70), (28, 60, 200, 9), border_radius=5)
+            pygame.draw.rect(self.screen, (220, 166, 62),
+                             (28, 60, int(200 * hunger), 9), border_radius=5)
+        self.draw_hotbar()
+        selected_name = self.player.selected.replace("_", " ").title() if self.player.selected else "Empty slot"
+        selected_label = self.small.render(selected_name, True, (248, 241, 216))
+        self.screen.blit(selected_label, selected_label.get_rect(
+            center=(WIDTH // 2, HEIGHT - 78)))
         if self.message_timer > 0:
             label = self.font.render(self.message, True, (245, 247, 238))
-            box = label.get_rect(center=(WIDTH // 2, 40))
-            pygame.draw.rect(self.screen, (30, 38, 44),
-                             box.inflate(24, 14), border_radius=8)
+            box = label.get_rect(center=(WIDTH // 2, 42))
+            pygame.draw.rect(self.screen, (30, 38, 44), box.inflate(24, 14), border_radius=8)
             self.screen.blit(label, box)
+
+    def draw_inventory(self):
+        shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        shade.fill((7, 12, 15, 205))
+        self.screen.blit(shade, (0, 0))
+        panel = pygame.Rect(74, 33, 812, 466)
+        pygame.draw.rect(self.screen, (42, 52, 54), panel, border_radius=14)
+        pygame.draw.rect(self.screen, (185, 183, 142), panel, 3, border_radius=14)
+        title = self.font.render("YOUR PACK", True, (241, 220, 164))
+        self.screen.blit(title, (100, 55))
+        hint = self.small.render("Click an item to put it in the selected hotbar slot • I/Esc to close",
+                                 True, (210, 218, 207))
+        self.screen.blit(hint, (100, 83))
+
+        self.screen.blit(self.small.render("INVENTORY", True, (219, 228, 213)), (100, 119))
+        slot_size, gap, columns = 55, 8, 5
+        for index, item in enumerate(ITEMS):
+            x = 100 + (index % columns) * (slot_size + gap)
+            y = 145 + (index // columns) * (slot_size + gap)
+            rect = pygame.Rect(x, y, slot_size, slot_size)
+            pygame.draw.rect(self.screen, (57, 68, 68), rect, border_radius=5)
+            pygame.draw.rect(self.screen, (123, 137, 125), rect, 2, border_radius=5)
+            count = self.player.inventory.get(item, 0)
+            if count:
+                self.item_icon(item, rect)
+                count_label = self.small.render(str(count), True, (255, 255, 255))
+                self.screen.blit(count_label, (rect.right - count_label.get_width() - 3,
+                                               rect.bottom - count_label.get_height() - 1))
+            if rect.collidepoint(pygame.mouse.get_pos()):
+                self.draw_tooltip(item.replace("_", " ").title(), pygame.mouse.get_pos())
+
+        pygame.draw.line(self.screen, (112, 124, 112), (490, 116), (490, 475), 2)
+        self.screen.blit(self.small.render("CRAFTING", True, (219, 228, 213)), (515, 119))
+        has_workbench = self.player.inventory["workbench"] > 0
+        for index, (name, output, costs, amount) in enumerate(RECIPES):
+            rect = pygame.Rect(515, 145 + index * 52, 340, 44)
+            can_make = all(self.player.inventory[item] >= count for item, count in costs.items())
+            if output not in ("planks", "stick", "workbench") and not has_workbench:
+                can_make = False
+            color = (72, 111, 77) if can_make else (54, 61, 61)
+            pygame.draw.rect(self.screen, color, rect, border_radius=6)
+            pygame.draw.rect(self.screen, (121, 139, 119), rect, 1, border_radius=6)
+            self.item_icon(output, pygame.Rect(rect.x + 2, rect.y + 2, 40, 40))
+            text = self.small.render(f"{name}  ({self.recipe_costs(costs)})",
+                                     True, (244, 241, 221) if can_make else (154, 163, 153))
+            self.screen.blit(text, (rect.x + 49, rect.y + 13))
+            if rect.collidepoint(pygame.mouse.get_pos()):
+                self.draw_tooltip(f"{name}: {self.recipe_costs(costs)}", pygame.mouse.get_pos())
+        if not has_workbench:
+            note = self.small.render("Craft a workbench to unlock tool recipes.",
+                                     True, (224, 206, 145))
+            self.screen.blit(note, (515, 465))
+
+    def recipe_costs(self, costs):
+        return " + ".join(f"{count} {item.replace('_', ' ')}" for item, count in costs.items())
+
+    def draw_tooltip(self, text, pos):
+        label = self.small.render(text, True, (255, 250, 225))
+        rect = label.get_rect(topleft=(min(pos[0] + 12, WIDTH - label.get_width() - 16),
+                                       min(pos[1] + 12, HEIGHT - label.get_height() - 14)))
+        pygame.draw.rect(self.screen, (24, 29, 30), rect.inflate(12, 8), border_radius=4)
+        pygame.draw.rect(self.screen, (207, 198, 155), rect.inflate(12, 8), 1, border_radius=4)
+        self.screen.blit(label, rect)
+
+    def craft(self, recipe_index):
+        name, output, costs, amount = RECIPES[recipe_index]
+        if output not in ("planks", "stick", "workbench") and not self.player.inventory["workbench"]:
+            self.message = "Craft a workbench first"
+            self.message_timer = 2
+            return
+        if not all(self.player.inventory[item] >= count for item, count in costs.items()):
+            self.message = "Not enough materials"
+            self.message_timer = 2
+            return
+        for item, count in costs.items():
+            self.player.inventory[item] -= count
+        self.player.inventory[output] += amount
+        self.assign_hotbar(output)
+        self.message = f"Crafted {name}"
+        self.message_timer = 2
+
+    def assign_hotbar(self, item):
+        if item not in self.player.hotbar:
+            for index, existing in enumerate(self.player.hotbar):
+                if not existing:
+                    self.player.hotbar[index] = item
+                    if index == self.player.selected_slot:
+                        self.player.selected = item
+                    break
 
     def mine_or_place(self, world_mouse, place):
         tx = int(world_mouse[0] // TILE)
@@ -483,58 +814,123 @@ class Game:
             return
         if place:
             tile = self.player.selected
-            if self.player.inventory[tile] > 0 and not self.world.get(tx, ty):
+            placeable = {"dirt", "stone", "deepslate", "wood", "leaf", "sand",
+                         "planks", "workbench", "torch"}
+            if (tile in placeable and self.player.inventory[tile] > 0
+                    and not self.world.get(tx, ty)):
                 target = pygame.Rect(tx * TILE, ty * TILE, TILE, TILE)
                 if not target.colliderect(self.player.rect()):
                     self.world.set(tx, ty, tile)
                     self.player.inventory[tile] -= 1
         else:
             tile = self.world.get(tx, ty)
-            if tile:
-                drops = {
-                    "grass": "dirt",
-                    "dirt": "dirt",
-                    "stone": "stone",
-                    "wood": "wood",
-                    "leaf": "leaf",
-                    "sand": "sand",
-                }
-                drop = drops.get(tile)
+            if tile and tile not in ("bedrock", "water"):
                 self.world.set(tx, ty, None)
-                if drop:
+                drop = "dirt" if tile == "grass" else tile
+                if drop in self.player.inventory:
                     self.player.inventory[drop] += 1
-                    self.message = f"+1 {drop}"
+                    self.assign_hotbar(drop)
+                    self.message = f"+1 {drop.replace('_', ' ')}"
                     self.message_timer = 1.2
+                if tile == "leaf" and random.random() < 0.06:
+                    self.player.inventory["apple"] += 1
+                    self.assign_hotbar("apple")
+
+    def attack(self):
+        if self.player.attack_cooldown > 0:
+            return
+        self.player.attack_cooldown = 0.35
+        for slime in list(self.slimes):
+            dx = slime.x - self.player.x
+            if abs(dx) <= 68 and (dx == 0 or dx * self.player.facing > 0):
+                slime.health -= 1
+                if slime.health <= 0:
+                    self.slimes.remove(slime)
+                    self.player.inventory["slime"] += 1
+                    self.assign_hotbar("slime")
+                    self.message = "+1 slime"
+                    self.message_timer = 1.5
+                else:
+                    self.message = "Slime hit!"
+                    self.message_timer = 0.8
+                return
+
+    def handle_inventory_click(self, pos):
+        slot_size, gap, columns = 55, 8, 5
+        for index, item in enumerate(ITEMS):
+            rect = pygame.Rect(100 + (index % columns) * (slot_size + gap),
+                               145 + (index // columns) * (slot_size + gap),
+                               slot_size, slot_size)
+            if rect.collidepoint(pos):
+                if self.player.inventory.get(item, 0) > 0:
+                    self.player.hotbar[self.player.selected_slot] = item
+                    self.player.selected = item
+                else:
+                    self.message = f"{item.replace('_', ' ').title()} (0)"
+                    self.message_timer = 1.5
+                return
+        for index, (_, _, _, _) in enumerate(RECIPES):
+            rect = pygame.Rect(515, 145 + index * 52, 340, 44)
+            if rect.collidepoint(pos):
+                self.craft(index)
+                return
 
     def handle_playing_event(self, event):
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
-                self.world.save(self.player)
-                self.state = "menu"
-                self.setup_buttons()
-            if event.key == pygame.K_q:
-                self.look_offset = -220
-            if event.key == pygame.K_e:
-                self.look_offset = 220
-            if event.key in (pygame.K_q, pygame.K_e) and event.mod & pygame.KMOD_SHIFT:
-                self.look_offset = 0
-            if event.key == pygame.K_F5:
+                if self.inventory_open:
+                    self.inventory_open = False
+                else:
+                    self.world.save(self.player)
+                    self.state = "menu"
+                    self.setup_buttons()
+            elif event.key == pygame.K_i:
+                self.inventory_open = not self.inventory_open
+            elif self.inventory_open:
+                return
+            elif event.key == pygame.K_q:
+                self.look_offset = -300
+                if event.mod & pygame.KMOD_SHIFT:
+                    self.look_offset = 0
+            elif event.key == pygame.K_e:
+                self.look_offset = 300
+                if event.mod & pygame.KMOD_SHIFT:
+                    self.look_offset = 0
+            elif event.key == pygame.K_F5:
                 self.world.save(self.player)
                 self.message = "World saved"
                 self.message_timer = 2
-            if pygame.K_1 <= event.key <= pygame.K_5:
-                choices = ("dirt", "stone", "wood", "leaf", "sand")
-                self.player.selected = choices[event.key - pygame.K_1]
+            elif event.key == pygame.K_f:
+                self.attack()
+            elif event.key == pygame.K_r and self.player.inventory["apple"]:
+                self.player.inventory["apple"] -= 1
+                self.player.hunger = min(100, self.player.hunger + 30)
+                self.message = "You ate an apple"
+                self.message_timer = 1.5
+            elif pygame.K_1 <= event.key <= pygame.K_9:
+                self.player.selected_slot = event.key - pygame.K_1
+                self.player.selected = self.player.hotbar[self.player.selected_slot] or None
         elif event.type == pygame.MOUSEBUTTONDOWN:
             mx, my = pygame.mouse.get_pos()
-            if my >= HEIGHT - 58:
-                choices = ("dirt", "stone", "wood", "leaf", "sand")
-                index = (mx - 20) // 108
-                if 0 <= index < len(choices):
-                    self.player.selected = choices[index]
+            if self.inventory_open:
+                self.handle_inventory_click((mx, my))
             else:
+                slot_size, gap = 48, 6
+                x0 = (WIDTH - (HOTBAR_SIZE * slot_size + (HOTBAR_SIZE - 1) * gap + 20)) // 2 + 10
+                y0 = HEIGHT - slot_size - 13
+                for index in range(HOTBAR_SIZE):
+                    rect = pygame.Rect(x0 + index * (slot_size + gap), y0, slot_size, slot_size)
+                    if rect.collidepoint((mx, my)):
+                        self.player.selected_slot = index
+                        self.player.selected = self.player.hotbar[index] or None
+                        return
                 world_mouse = (mx + self.camera_x, my + self.camera_y)
-                self.mine_or_place(world_mouse, event.button == 3)
+                if event.button == 1 and any(
+                    slime.rect().inflate(34, 30).collidepoint(world_mouse) for slime in self.slimes
+                ):
+                    self.attack()
+                else:
+                    self.mine_or_place(world_mouse, event.button == 3)
 
     def run(self):
         self.setup_buttons()
@@ -551,6 +947,8 @@ class Game:
                         self.start_world()
                     elif event.unicode.isprintable() and len(self.world_name) < 24:
                         self.world_name += event.unicode
+                elif event.type == pygame.KEYDOWN and self.state == "playing":
+                    self.handle_playing_event(event)
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     if self.state == "playing":
                         self.handle_playing_event(event)
@@ -559,8 +957,14 @@ class Game:
 
             if self.state == "playing":
                 keys = pygame.key.get_pressed()
-                self.player.update(self.world, keys, dt, self.world_name)
-                if self.world.hunger:
+                if not self.inventory_open:
+                    self.player.update(self.world, keys, dt, self.world_name)
+                self.player.attack_cooldown = max(0, self.player.attack_cooldown - dt)
+                if not self.inventory_open:
+                    for slime in self.slimes:
+                        slime.update(self.world, self.player, dt)
+                self.world_tick += dt
+                if self.world.hunger and not self.inventory_open:
                     rate = {"Peaceful": 0.5, "Normal": 1.2, "Hard": 2.0}[self.difficulty]
                     self.player.hunger = max(0, self.player.hunger - rate * dt)
                     if self.player.hunger == 0:
