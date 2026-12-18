@@ -89,8 +89,8 @@ FOOD_REGEN_DURATION = 100.0
 DROWNING_GRACE_PERIOD = 15.0
 DROWNING_DAMAGE_RATE = 8.0
 LAVA_DAMAGE_RATE = 15.0
-DAY_LENGTH = 60.0
-NIGHT_LENGTH = 45.0
+DAY_LENGTH = 240.0
+NIGHT_LENGTH = 240.0
 NIGHT_START = DAY_LENGTH
 DAY_CYCLE_LENGTH = DAY_LENGTH + NIGHT_LENGTH
 ARMOR_PROTECTION = {
@@ -550,6 +550,7 @@ class Slime:
         self.vy = 0
         self.health = 2 if difficulty == "Normal" else 3
         self.jump_timer = random.uniform(0.5, 2.0)
+        self.on_ground = False
         self.attack_timer = 0
 
     def rect(self):
@@ -557,20 +558,24 @@ class Slime:
 
     def update(self, world, player, dt):
         direction = 1 if player.x > self.x else -1
-        self.jump_timer -= dt
-        if self.jump_timer <= 0:
-            self.vx = direction * 80
-            self.vy = -260
-            self.jump_timer = random.uniform(1.0, 2.2)
+        if self.on_ground:
+            self.jump_timer -= dt
+            if self.jump_timer <= 0:
+                self.vx = direction * 90
+                self.vy = -340
+                self.jump_timer = random.uniform(0.7, 1.4)
+                self.on_ground = False
         self.x += self.vx * dt
         self.vy = min(650, self.vy + 950 * dt)
         self.y += self.vy * dt
         rect = self.rect()
-        tile_y = (rect.bottom - 1) // TILE
+        tile_y = rect.bottom // TILE
+        self.on_ground = False
         for tx in range(max(0, rect.left // TILE), min(world.width, rect.right // TILE + 1)):
             if world.get(tx, tile_y) in SOLID_TILES:
                 self.y = tile_y * TILE - rect.height
                 self.vy = 0
+                self.on_ground = True
                 break
         self.x = clamp(self.x, 20, world.width * TILE - 20)
         self.attack_timer = max(0, self.attack_timer - dt)

@@ -45,9 +45,9 @@ cd /root/wildern
 
 Worlds have caves, underground coal/iron/copper/diamond, lakes and rivers,
 deep slate, and an unbreakable bedrock floor. Trees and leaves are mineable
-but walk-through. Normal and Hard worlds contain hostile slimes; zombies appear
-at night. A day/night cycle shows the sun during the day and the moon and stars
-at night (60 seconds of day followed by 45 seconds of night). Passive fish and
+but walk-through. Normal and Hard worlds contain hopping hostile slimes; zombies
+appear only at night. A day/night cycle shows the sun during the day and the moon
+and stars at night, with four minutes each of day and night. Passive fish and
 squid can appear in water at any time, and can be attacked along with the
 hostile mobs.
 The inventory begins empty. Craft planks and a workbench from gathered wood,
