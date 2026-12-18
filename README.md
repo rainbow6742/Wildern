@@ -50,19 +50,20 @@ appear only at night. A day/night cycle shows the sun during the day and the moo
 and stars at night, with four minutes each of day and night. Passive fish and
 squid can appear in water at any time, and can be attacked along with the
 hostile mobs.
-The inventory begins empty. Craft planks and a workbench from gathered wood,
-then craft a wooden pickaxe to mine stone, and a stone pickaxe to mine coal,
-copper, and iron. Iron pickaxes are needed for diamonds. Pickaxes speed up
-mining, but blocks still take time to break. Pickaxes speed mining, and the
-inventory has dedicated icon-only slots with item names shown on selection
-or hover. Combat includes a visible swing animation. Torches and beds are also
-craftable in the inventory screen. The world has no horizontal border and
-generates new sections as you explore in either direction. Falls of 12 blocks
+The inventory begins empty. Craft planks and a workbench from gathered wood.
+You can break stone and ore blocks by hand, but need the right pickaxe to get
+their drops: wood for stone/deepslate, stone for coal, copper, and iron, and
+iron for diamond. Higher-tier pickaxes mine faster, while harder blocks take
+longer to break. The inventory has dedicated icon-only slots with item names
+shown on selection or hover. Combat includes a visible swing animation.
+Torches and beds are craftable in the inventory screen. The world has no
+horizontal border and generates new sections as you explore in either
+direction. Falls of 12 blocks
 or more cause damage; death returns you to your placed bed or original spawn.
-Clouds are blocky and the dark cave backdrop starts five blocks below the surface. Lakes
-and river channels are carved into the terrain with sandy banks. Water visibly
-animates, falls into open spaces, and spreads a limited distance when blocked,
-so it cannot flood the whole world; it does not push the player, and landing
+Clouds are blocky and the dark cave backdrop starts five blocks below the
+surface. Lakes and river channels are carved into the terrain with sandy banks.
+Water visibly animates, falls into open spaces, and spreads a limited distance
+when blocked, so it cannot flood the whole world; it does not push the player, and landing
 in water cancels fall damage. Underground lava also flows and can be swum
 through; a guaranteed lava vent sits underground near the world center, with
 additional deep pools. Lava slows upward movement and deals 15 HP/s; Laroms in

@@ -2153,21 +2153,27 @@ class Game:
                     self.message_timer = 1.5
                     return
                 required = MINING_REQUIREMENTS.get(tile)
-                if (required and PICKAXE_TIERS.get(self.player.selected, 0)
-                        < PICKAXE_TIERS[required]):
-                    self.message = f"Needs a {required.replace('_', ' ')}"
-                    self.message_timer = 2
-                    return
+                can_collect = (
+                    not required
+                    or PICKAXE_TIERS.get(self.player.selected, 0)
+                    >= PICKAXE_TIERS[required]
+                )
                 self.spawn_mining_particles(tx, ty, tile)
                 if tile == "bed" and self.world.spawn == [tx, ty]:
                     self.world.spawn = None
                 self.world.set(tx, ty, None)
                 drop = "dirt" if tile == "grass" else tile
-                if drop in self.player.inventory:
+                if can_collect and drop in self.player.inventory:
                     self.player.inventory[drop] += 1
                     self.assign_hotbar(drop)
                     self.message = f"+1 {drop.replace('_', ' ')}"
                     self.message_timer = 1.2
+                elif required:
+                    self.message = (
+                        f"Needs a {required.replace('_', ' ')} to collect "
+                        f"{drop.replace('_', ' ')}"
+                    )
+                    self.message_timer = 2
                 if tile == "leaf" and random.random() < 0.06:
                     self.player.inventory["apple"] += 1
                     self.assign_hotbar("apple")
@@ -2201,14 +2207,6 @@ class Game:
             self.message = "A wall blocks your reach"
             self.message_timer = 1.5
             self.mining_blocked_until_release = True
-            self.reset_mining()
-            return
-        required = MINING_REQUIREMENTS.get(tile)
-        if (required and PICKAXE_TIERS.get(self.player.selected, 0)
-                < PICKAXE_TIERS[required]):
-            if self.mining_target != (tx, ty):
-                self.message = f"Needs a {required.replace('_', ' ')}"
-                self.message_timer = 2
             self.reset_mining()
             return
         if self.mining_target != (tx, ty) or self.mining_tool != self.player.selected:
