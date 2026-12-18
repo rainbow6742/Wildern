@@ -34,18 +34,22 @@ cd /root/wildern
 - Look left/right: Q/E; hold Shift with Q or E to recenter
 - Mine: left mouse button
 - Place: right mouse button
-- Attack nearby slimes: F or click a slime
+- Attack nearby monsters: F or click a slime or zombie
 - Open inventory/crafting: I
+- Pause / resume: Escape
 - Eat an apple: R
 - Choose hotbar slot: number keys 1-9 or click a slot
 - Save: F5
-- Save and return to menu: Escape
+- Click a placed bed to set your respawn point
 
 Worlds have caves, underground coal/iron/copper/diamond, lakes and rivers,
 deep slate, and an unbreakable bedrock floor. Trees and leaves are mineable
-but walk-through. Worlds are 600 blocks wide; Normal and Hard worlds contain
-hostile slimes. The inventory begins empty. Craft planks and a workbench from
-gathered wood, then craft tools and torches in the inventory screen.
+but walk-through. Normal and Hard worlds contain hostile slimes and zombies.
+The inventory begins empty. Craft planks and a workbench from gathered wood,
+then craft tools, torches, and beds in the inventory screen. The world extends
+east in generated sections as you explore. Falls cause damage; death returns
+you to your placed bed or original spawn. Clouds are blocky, caves have a dark
+rock backdrop, and water is animated with a gentle current.
 
 Worlds are saved as JSON files in `worlds/`. Packaged Windows builds save them
 under `%APPDATA%\Wildern\worlds`.
