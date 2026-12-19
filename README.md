@@ -58,9 +58,10 @@ use a crisp 5x7 block-glyph font. The player animates while walking, and falling
 is slowed in water and lava. Daylight fades gradually into night and back again.
 Damaged mobs show a health bar; it is hidden while they are at full health.
 The inventory begins empty and has a fixed icon-only slot for every item.
-Craft planks, sticks, and a workbench by hand; place the workbench and press
-Enter nearby to reveal and use the advanced crafting recipes. Item names appear
-on hover, not over the icons.
+Hover over or select an item to see its count and description in the inventory
+details panel. Craft planks, sticks, and a workbench by hand; place the workbench
+and press Enter nearby to reveal and use the advanced crafting recipes. Crafting
+rows have extra spacing, and the mouse wheel scrolls through longer recipe lists.
 You can break stone and ore blocks by hand, but need the right pickaxe to get
 their drops: wood for stone/deepslate, stone for coal, copper, and iron, and
 iron for diamond. Leaves break instantly, and wood takes longer than dirt.

@@ -71,6 +71,36 @@ ITEM_SLOT_LABELS = {
     "iron_armor": "Iron armor", "diamond_armor": "Diamond armor",
     "fish": "Fish", "squid": "Squid", "larom": "Larom",
 }
+ITEM_DESCRIPTIONS = {
+    "dirt": "A common block for building and paths.",
+    "stone": "A sturdy block; mine it with a pickaxe.",
+    "deepslate": "A deep underground building block.",
+    "sand": "A loose block that falls when unsupported.",
+    "wood": "Tree logs used to craft planks.",
+    "leaf": "Tree foliage that decays without nearby wood.",
+    "coal": "Ore used for torches and fuel.",
+    "copper": "Ore used to craft tools.",
+    "iron": "Ore for stronger tools and armor.",
+    "diamond": "Rare ore for the strongest gear.",
+    "planks": "A basic building and crafting material.",
+    "stick": "A handle for tools and weapons.",
+    "workbench": "Open advanced recipes nearby with Enter.",
+    "torch": "A light source for dark places.",
+    "bed": "Set your spawn point and skip the night.",
+    "apple": "Eat it for a temporary regeneration boost.",
+    "slime": "A drop collected from slimes.",
+    "rotten_flesh": "A drop collected from zombies.",
+    "wood_pickaxe": "Mine stone and deepslate faster.",
+    "stone_pickaxe": "Mine coal, copper, and iron ore.",
+    "iron_pickaxe": "Required to collect diamond ore.",
+    "wood_armor": "Wear it to reduce incoming damage.",
+    "stone_armor": "Wear it to reduce incoming damage.",
+    "iron_armor": "Wear it to reduce incoming damage.",
+    "diamond_armor": "The strongest protection.",
+    "fish": "A creature drop from the water.",
+    "squid": "A creature drop from the water.",
+    "larom": "A dangerous creature from lava.",
+}
 HOTBAR_SIZE = 9
 WATER_TILES = {"water", "flowing_water"}
 LAVA_TILES = {"lava", "flowing_lava"}
@@ -81,6 +111,8 @@ WATER_UPDATE_INTERVAL = 0.18
 LAVA_UPDATE_INTERVAL = 0.36
 MAX_LAVA_FALL = 14
 MAX_LAVA_SPREAD = 3
+CRAFTING_VISIBLE_ROWS = 8
+CRAFTING_ROW_HEIGHT = 40
 SAND_UPDATE_INTERVAL = 0.12
 LEAF_SUPPORT_RADIUS = 4
 LEAF_DECAY_SECONDS = 45.0
@@ -221,20 +253,21 @@ class PixelFont:
         self.bold = bold
         self.cache = {}
 
-    def render(self, text, antialias, color, background=None):
+    def render(self, text, antialias, color, background=None, letter_spacing=0):
         text = str(text).upper()
         color = tuple(color)
         background_key = tuple(background) if background is not None else None
-        key = (text, color, background_key)
+        key = (text, color, background_key, letter_spacing)
         if key in self.cache:
             return self.cache[key]
-        width = sum((2 if char == " " else 6) * self.scale_x for char in text)
+        advances = [(2 if char == " " else 6) * self.scale_x for char in text]
+        width = sum(advances) + letter_spacing * max(0, len(text) - 1)
         height = 7 * self.scale_y
         surface = pygame.Surface((max(1, width), height), pygame.SRCALPHA)
         if background is not None:
             surface.fill(background)
         x = 0
-        for char in text:
+        for index, char in enumerate(text):
             glyph = self.GLYPHS.get(char, self.GLYPHS["?"])
             for row, pattern in enumerate(glyph):
                 for column, pixel in enumerate(pattern):
@@ -248,7 +281,7 @@ class PixelFont:
                         pygame.draw.rect(surface, color, rect)
                         if self.bold:
                             pygame.draw.rect(surface, color, rect.move(self.scale_x, 0))
-            x += (2 if char == " " else 6) * self.scale_x
+            x += advances[index] + (letter_spacing if index < len(text) - 1 else 0)
         if len(self.cache) >= 512:
             self.cache.clear()
         self.cache[key] = surface
@@ -1225,6 +1258,8 @@ class Game:
         self.inventory_open = False
         self.workbench_open = False
         self.inventory_message = ""
+        self.inventory_selected_item = None
+        self.crafting_scroll = 0
         self.slimes = []
         self.zombies = []
         self.fish = []
@@ -1834,7 +1869,8 @@ class Game:
                          3, border_radius=18)
         title = self.title_font.render("WILDERN", True, (232, 210, 145))
         self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 125)))
-        subtitle = self.small.render("GATHER • BUILD • EXPLORE", True, (205, 222, 209))
+        subtitle = self.small.render("GATHER • BUILD • EXPLORE", True,
+                                     (205, 222, 209), letter_spacing=4)
         self.screen.blit(subtitle, subtitle.get_rect(center=(WIDTH // 2, 170)))
         for button in self.buttons:
             button.draw(self.screen, self.font)
@@ -2519,7 +2555,9 @@ class Game:
         self.screen.blit(hint, (100, 83))
 
         self.screen.blit(self.small.render("ITEM SLOTS", True, (219, 228, 213)), (100, 119))
-        slot_size, gap, columns = 55, 8, 6
+        slot_size, gap, columns = 48, 8, 6
+        mouse_pos = tuple(map(int, self.screen_to_canvas(pygame.mouse.get_pos())))
+        hovered_item = None
         for index, item in enumerate(ITEMS):
             x = 100 + (index % columns) * (slot_size + gap)
             y = 145 + (index // columns) * (slot_size + gap)
@@ -2534,29 +2572,54 @@ class Game:
                 pygame.draw.rect(self.screen, (30, 37, 37), count_rect.inflate(4, 2),
                                  border_radius=4)
                 self.screen.blit(count_label, count_rect)
-            if rect.collidepoint(pygame.mouse.get_pos()):
-                self.draw_tooltip(item.replace("_", " ").title(), pygame.mouse.get_pos())
+            if rect.collidepoint(mouse_pos):
+                hovered_item = item
 
+        details_panel = pygame.Rect(100, 422, 340, 72)
+        pygame.draw.rect(self.screen, (34, 43, 44), details_panel)
+        pygame.draw.rect(self.screen, (123, 137, 125), details_panel, 1)
+        details_item = hovered_item or self.inventory_selected_item
+        self.screen.blit(self.tiny.render("ITEM DETAILS", True, (219, 228, 213)),
+                         (108, 426))
+        if details_item:
+            item_name = ITEM_SLOT_LABELS.get(details_item, details_item.title())
+            count = self.player.inventory.get(details_item, 0)
+            self.screen.blit(self.small.render(
+                f"{item_name} • {count} IN PACK", True, (248, 241, 216)),
+                (108, 438))
+            description = ITEM_DESCRIPTIONS.get(
+                details_item, "A useful item for survival and crafting.")
+            self.screen.blit(self.tiny.render(description, True, (210, 218, 207)),
+                             (108, 456))
+        else:
+            self.screen.blit(self.tiny.render(
+                "HOVER OVER OR SELECT AN ITEM", True, (176, 190, 178)),
+                (108, 450))
         if self.inventory_message:
-            label = self.small.render(self.inventory_message, True, (242, 235, 205))
-            self.screen.blit(label, (100, 463))
+            self.screen.blit(self.tiny.render(
+                self.inventory_message, True, (242, 235, 205)), (108, 477))
         pygame.draw.line(self.screen, (112, 124, 112), (490, 116), (490, 475), 2)
         crafting_title = "WORKBENCH" if self.workbench_open else "HAND CRAFTING"
         self.screen.blit(self.small.render(crafting_title, True, (219, 228, 213)),
                          (515, 119))
         for row, (index, (name, output, costs, amount)) in enumerate(
                 self.visible_recipes()):
-            rect = pygame.Rect(515, 145 + row * 28, 340, 26)
+            rect = pygame.Rect(515, 145 + row * CRAFTING_ROW_HEIGHT, 340, 36)
             can_make = all(self.player.inventory[item] >= count for item, count in costs.items())
             color = (72, 111, 77) if can_make else (54, 61, 61)
             pygame.draw.rect(self.screen, color, rect, border_radius=6)
             pygame.draw.rect(self.screen, (121, 139, 119), rect, 1, border_radius=6)
-            self.item_icon(output, pygame.Rect(rect.x + 1, rect.y + 1, 26, 26))
-            text = self.tiny.render(f"{name}  ({self.recipe_costs(costs)})",
-                                     True, (244, 241, 221) if can_make else (154, 163, 153))
-            self.screen.blit(text, (rect.x + 34, rect.y + 8))
-            if rect.collidepoint(pygame.mouse.get_pos()):
-                self.draw_tooltip(f"{name}: {self.recipe_costs(costs)}", pygame.mouse.get_pos())
+            self.item_icon(output, pygame.Rect(rect.x + 2, rect.y + 1, 34, 34))
+            text = self.small.render(f"{name}  ({self.recipe_costs(costs)})",
+                                      True, (244, 241, 221) if can_make else (154, 163, 153))
+            self.screen.blit(text, (rect.x + 44, rect.y + 11))
+        recipe_count = len(RECIPES) if self.workbench_open else len(HANDCRAFT_OUTPUTS)
+        if recipe_count > CRAFTING_VISIBLE_ROWS:
+            first = self.crafting_scroll + 1
+            last = min(recipe_count, first + CRAFTING_VISIBLE_ROWS - 1)
+            self.screen.blit(self.tiny.render(
+                f"WHEEL TO SCROLL {first}-{last}/{recipe_count}", True,
+                (183, 197, 182)), (515, 466))
         if not self.workbench_open:
             note = self.small.render("Place a workbench, then press Enter.",
                                      True, (224, 206, 145))
@@ -2593,11 +2656,15 @@ class Game:
         self.screen.blit(label, rect)
 
     def visible_recipes(self):
-        return [
+        recipes = [
             (index, recipe)
             for index, recipe in enumerate(RECIPES)
             if self.workbench_open or recipe[1] in HANDCRAFT_OUTPUTS
         ]
+        maximum_scroll = max(0, len(recipes) - CRAFTING_VISIBLE_ROWS)
+        self.crafting_scroll = clamp(self.crafting_scroll, 0, maximum_scroll)
+        return recipes[self.crafting_scroll:
+                       self.crafting_scroll + CRAFTING_VISIBLE_ROWS]
 
     def craft(self, recipe_index):
         name, output, costs, amount = RECIPES[recipe_index]
@@ -2638,6 +2705,7 @@ class Game:
         if self.workbench_open:
             self.workbench_open = False
             self.inventory_open = False
+            self.crafting_scroll = 0
             return
         if not self.nearby_workbench():
             self.message = "Place a workbench nearby to craft advanced items"
@@ -2645,6 +2713,7 @@ class Game:
             return
         self.workbench_open = True
         self.inventory_open = True
+        self.crafting_scroll = 0
         self.inventory_message = "Workbench open; press Enter to close"
 
     def assign_hotbar(self, item):
@@ -2911,12 +2980,13 @@ class Game:
             self.message_timer = 0.8
 
     def handle_inventory_click(self, pos):
-        slot_size, gap, columns = 55, 8, 6
+        slot_size, gap, columns = 48, 8, 6
         for index, item in enumerate(ITEMS):
             rect = pygame.Rect(100 + (index % columns) * (slot_size + gap),
                                145 + (index // columns) * (slot_size + gap),
                                slot_size, slot_size)
             if rect.collidepoint(pos):
+                self.inventory_selected_item = item
                 if self.player.inventory.get(item, 0) > 0:
                     if item in ARMOR_PROTECTION:
                         self.player.inventory[item] -= 1
@@ -2936,7 +3006,7 @@ class Game:
                     self.message_timer = 1.5
                 return
         for row, (index, _) in enumerate(self.visible_recipes()):
-            rect = pygame.Rect(515, 145 + row * 28, 340, 26)
+            rect = pygame.Rect(515, 145 + row * CRAFTING_ROW_HEIGHT, 340, 36)
             if rect.collidepoint(pos):
                 self.craft(index)
                 return
@@ -2983,6 +3053,17 @@ class Game:
             elif pygame.K_1 <= event.key <= pygame.K_9:
                 self.player.selected_slot = event.key - pygame.K_1
                 self.player.selected = self.player.hotbar[self.player.selected_slot] or None
+        elif event.type == pygame.MOUSEWHEEL and self.inventory_open:
+            pointer = self.screen_to_canvas(
+                getattr(event, "pos", pygame.mouse.get_pos()))
+            recipe_area = pygame.Rect(510, 145, 355, 322)
+            if recipe_area.collidepoint(pointer):
+                recipe_count = len(RECIPES) if self.workbench_open else len(HANDCRAFT_OUTPUTS)
+                self.crafting_scroll = clamp(
+                    self.crafting_scroll - event.y,
+                    0,
+                    max(0, recipe_count - CRAFTING_VISIBLE_ROWS),
+                )
         elif event.type == pygame.MOUSEBUTTONDOWN:
             mx, my = map(int, self.screen_to_canvas(event.pos))
             if self.inventory_open:
@@ -3066,6 +3147,8 @@ class Game:
                     if event.key in (pygame.K_ESCAPE, pygame.K_RETURN):
                         self.state = "playing"
                         self.setup_buttons()
+                elif event.type == pygame.MOUSEWHEEL and self.state == "playing":
+                    self.handle_playing_event(event)
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     if self.state == "playing":
                         self.handle_playing_event(event)
