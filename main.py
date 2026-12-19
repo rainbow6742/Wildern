@@ -247,7 +247,7 @@ class PixelFont:
         " ": ("00000", "00000", "00000", "00000", "00000", "00000", "00000"),
     }
 
-    def __init__(self, size, bold=False):
+    def __init__(self, size, bold=True):
         self.scale_x = max(1, size // 10)
         self.scale_y = max(1, size // 8)
         self.bold = bold
@@ -260,7 +260,10 @@ class PixelFont:
         key = (text, color, background_key, letter_spacing)
         if key in self.cache:
             return self.cache[key]
-        advances = [(2 if char == " " else 6) * self.scale_x for char in text]
+        advances = [
+            (2 if char == " " else 6 + int(self.bold)) * self.scale_x
+            for char in text
+        ]
         width = sum(advances) + letter_spacing * max(0, len(text) - 1)
         height = 7 * self.scale_y
         surface = pygame.Surface((max(1, width), height), pygame.SRCALPHA)
