@@ -1971,7 +1971,7 @@ class Game:
                                                  self.difficulty))
             self.message = f"Saved settings for {name}"
             self.message_timer = 3
-         except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, json.JSONDecodeError) as exc:
             self.message = f"Could not save world settings: {exc}"
             self.message_timer = 5
         self.setup_buttons()
