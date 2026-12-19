@@ -2555,12 +2555,12 @@ class Game:
         self.screen.blit(hint, (100, 83))
 
         self.screen.blit(self.small.render("ITEM SLOTS", True, (219, 228, 213)), (100, 119))
-        slot_size, gap, columns = 48, 8, 6
+        slot_size, column_gap, row_gap, columns = 52, 8, 4, 6
         mouse_pos = tuple(map(int, self.screen_to_canvas(pygame.mouse.get_pos())))
         hovered_item = None
         for index, item in enumerate(ITEMS):
-            x = 100 + (index % columns) * (slot_size + gap)
-            y = 145 + (index // columns) * (slot_size + gap)
+            x = 100 + (index % columns) * (slot_size + column_gap)
+            y = 145 + (index // columns) * (slot_size + row_gap)
             rect = pygame.Rect(x, y, slot_size, slot_size)
             pygame.draw.rect(self.screen, (57, 68, 68), rect, border_radius=5)
             pygame.draw.rect(self.screen, (123, 137, 125), rect, 2, border_radius=5)
@@ -2575,7 +2575,7 @@ class Game:
             if rect.collidepoint(mouse_pos):
                 hovered_item = item
 
-        details_panel = pygame.Rect(100, 422, 340, 72)
+        details_panel = pygame.Rect(100, 422, 352, 72)
         pygame.draw.rect(self.screen, (34, 43, 44), details_panel)
         pygame.draw.rect(self.screen, (123, 137, 125), details_panel, 1)
         details_item = hovered_item or self.inventory_selected_item
@@ -2980,10 +2980,10 @@ class Game:
             self.message_timer = 0.8
 
     def handle_inventory_click(self, pos):
-        slot_size, gap, columns = 48, 8, 6
+        slot_size, column_gap, row_gap, columns = 52, 8, 4, 6
         for index, item in enumerate(ITEMS):
-            rect = pygame.Rect(100 + (index % columns) * (slot_size + gap),
-                               145 + (index // columns) * (slot_size + gap),
+            rect = pygame.Rect(100 + (index % columns) * (slot_size + column_gap),
+                               145 + (index // columns) * (slot_size + row_gap),
                                slot_size, slot_size)
             if rect.collidepoint(pos):
                 self.inventory_selected_item = item
