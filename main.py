@@ -1241,6 +1241,7 @@ class Game:
         self.settings_return_state = "menu"
         self.exit_return_state = "menu"
         self.view_mode = "normal"
+        self.clouds_enabled = True
         self.zoom_levels = (0.65, 0.8, 1.0, 1.2, 1.4)
         self.zoom_index = 2
         self.world = None
@@ -1312,7 +1313,10 @@ class Game:
                        self.view_mode == "right"),
                 Button((245, 305, 190, 48), "Zoom Out", "zoom_out"),
                 Button((525, 305, 190, 48), "Zoom In", "zoom_in"),
-                Button((cx - 100, 410, 200, 48), "Back", "settings_back"),
+                Button((cx - 125, 360, 250, 44),
+                       f"Clouds: {'On' if self.clouds_enabled else 'Off'}",
+                       "toggle_clouds", self.clouds_enabled),
+                Button((cx - 100, 420, 200, 44), "Back", "settings_back"),
             ]
         elif self.state == "confirm_exit":
             self.buttons = [
@@ -1386,13 +1390,14 @@ class Game:
             ]
         elif self.state == "paused":
             self.buttons = [
-                Button((cx - 150, 160, 300, 40), "Resume", "resume"),
-                Button((cx - 150, 205, 300, 40), "Save World", "pause_save"),
-                Button((cx - 150, 250, 300, 40), "Edit World", "pause_edit"),
-                Button((cx - 150, 295, 300, 40), "Load World", "pause_load"),
-                Button((cx - 150, 340, 300, 40), "Save & Main Menu", "pause_menu"),
-                Button((cx - 150, 385, 300, 40), "Save & Exit", "pause_exit"),
-                Button((cx - 150, 430, 300, 40), "Exit", "quit"),
+                Button((cx - 150, 125, 300, 36), "Resume", "resume"),
+                Button((cx - 150, 170, 300, 36), "Save World", "pause_save"),
+                Button((cx - 150, 215, 300, 36), "Edit World", "pause_edit"),
+                Button((cx - 150, 260, 300, 36), "Load World", "pause_load"),
+                Button((cx - 150, 305, 300, 36), "Save & Main Menu", "pause_menu"),
+                Button((cx - 150, 350, 300, 36), "Settings", "pause_settings"),
+                Button((cx - 150, 395, 300, 36), "Save & Exit", "pause_exit"),
+                Button((cx - 150, 440, 300, 36), "Exit", "quit"),
             ]
 
     def world_files(self):
@@ -1673,6 +1678,11 @@ class Game:
                     self.state = "settings"
                 elif action == "settings_back":
                     self.state = self.settings_return_state
+                elif action == "pause_settings":
+                    self.settings_return_state = "paused"
+                    self.state = "settings"
+                elif action == "toggle_clouds":
+                    self.clouds_enabled = not self.clouds_enabled
                 elif action in ("view_left", "view_normal", "view_right"):
                     self.view_mode = action.removeprefix("view_")
                     self.look_offset = {"left": -300, "normal": 0, "right": 300}[
@@ -1892,6 +1902,9 @@ class Game:
             f"Zoom  {self.zoom_levels[self.zoom_index]:.2f}x", True,
             (220, 228, 220))
         self.screen.blit(zoom_label, zoom_label.get_rect(center=(WIDTH // 2, 277)))
+        self.screen.blit(self.small.render(
+            "Toggle clouds in the world view", True, (205, 218, 207)),
+            (WIDTH // 2 - 115, 337))
         for button in self.buttons:
             button.draw(self.screen, self.font)
 
@@ -2070,7 +2083,7 @@ class Game:
             opacity = 1 - night_strength
             sun = tuple(int(day * opacity + background * (1 - opacity))
                         for day, background in zip((255, 228, 115), sky))
-            pygame.draw.rect(self.screen, sun, (celestial_x - 12, celestial_y - 12, 24, 24))
+            pygame.draw.rect(self.screen, sun, (celestial_x - 20, celestial_y - 20, 40, 40))
         if cycle_phase >= DAY_LENGTH:
             progress = (cycle_phase - DAY_LENGTH) / NIGHT_LENGTH
             celestial_x = int(80 + progress * (WIDTH - 160))
@@ -2078,8 +2091,8 @@ class Game:
             opacity = night_strength
             moon = tuple(int(light * opacity + background * (1 - opacity))
                          for light, background in zip((234, 239, 222), sky))
-            pygame.draw.rect(self.screen, moon, (celestial_x - 10, celestial_y - 10, 20, 20))
-            pygame.draw.rect(self.screen, sky, (celestial_x + 1, celestial_y - 11, 12, 12))
+            pygame.draw.rect(self.screen, moon, (celestial_x - 16, celestial_y - 16, 32, 32))
+            pygame.draw.rect(self.screen, sky, (celestial_x + 2, celestial_y - 18, 19, 19))
             star = tuple(int(light * night_strength + background * (1 - night_strength))
                          for light, background in zip((221, 229, 239), sky))
             for index in range(24):
@@ -2087,15 +2100,16 @@ class Game:
                 star_y = (index * 83 + 17) % 175
                 pygame.draw.circle(self.screen, star,
                                    (star_x, star_y), 1 if index % 3 else 2)
-        for cloud_x in range(int(self.camera_x * 0.35) // 240 - 1,
-                             int((self.camera_x * 0.35 + WIDTH) // 240) + 2):
-            x = cloud_x * 240 - int(self.camera_x * 0.35)
-            y = 55 + (cloud_x * 37 % 100)
-            for ox, oy, size in ((0, 8, 24), (20, 0, 28), (44, 9, 24), (20, 17, 28)):
-                pygame.draw.rect(self.screen, (237, 246, 246),
-                                 (x + ox, y + oy, size, size))
-                pygame.draw.rect(self.screen, (215, 232, 235),
-                                 (x + ox, y + oy + size - 4, size, 4))
+        if self.clouds_enabled:
+            for cloud_x in range(int(self.camera_x * 0.35) // 240 - 1,
+                                 int((self.camera_x * 0.35 + WIDTH) // 240) + 2):
+                x = cloud_x * 240 - int(self.camera_x * 0.35)
+                y = 55 + (cloud_x * 37 % 100)
+                for ox, oy, size in ((0, 8, 24), (20, 0, 28), (44, 9, 24), (20, 17, 28)):
+                    pygame.draw.rect(self.screen, (237, 246, 246),
+                                     (x + ox, y + oy, size, size))
+                    pygame.draw.rect(self.screen, (215, 232, 235),
+                                     (x + ox, y + oy + size - 4, size, 4))
 
         for tx in range(max(0, int(self.camera_x // TILE) - 1),
                         min(self.world.width, int((self.camera_x + WIDTH) // TILE) + 2)):
@@ -2637,19 +2651,15 @@ class Game:
         shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         shade.fill((9, 16, 18, 185))
         self.screen.blit(shade, (0, 0))
-        panel = pygame.Rect(WIDTH // 2 - 220, 55, 440, 420)
+        panel = pygame.Rect(WIDTH // 2 - 220, 35, 440, 470)
         pygame.draw.rect(self.screen, (35, 47, 46), panel, border_radius=18)
         pygame.draw.rect(self.screen, (194, 179, 130), panel, 3, border_radius=18)
-        for i in range(5):
-            x = panel.left + 28 + i * 92
-            pygame.draw.rect(self.screen, (79, 131, 73), (x, 137, 24, 22))
-            pygame.draw.rect(self.screen, (115, 77, 51), (x + 8, 159, 8, 15))
         title = self.title_font.render("PAUSED", True, (232, 210, 145))
-        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 105)))
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 82)))
         for button in self.buttons:
             button.draw(self.screen, self.font)
         self.screen.blit(self.small.render("ESC to resume", True, (207, 220, 207)),
-                         (WIDTH // 2 - 50, 480))
+                         (WIDTH // 2 - 50, 483))
 
     def recipe_costs(self, costs):
         return " + ".join(f"{count} {item.replace('_', ' ')}" for item, count in costs.items())

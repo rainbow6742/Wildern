@@ -32,7 +32,8 @@ cd /root/wildern
 - Move: A/D or arrow keys
 - Jump: W, Up arrow, or Space
 - Look left/right: Q/E; hold Shift with Q or E to recenter
-- Main menu Settings: choose left, normal, or right view and adjust zoom
+- Settings (main menu or pause menu): choose left, normal, or right view,
+  adjust zoom, and toggle clouds on or off
 - Mine: hold the left mouse button to mine within five blocks; walls are mined
   first, so you cannot mine through them
 - Place: right mouse button
@@ -74,8 +75,9 @@ Torches, tools, armor, and beds are craftable at a workbench. The world has no
 horizontal border and generates new sections as you explore in either
 direction, with gradual terrain at generated edges. Falls of 12 blocks
 or more cause damage; death returns you to your placed bed or original spawn.
-Clouds are blocky, and the natural cave backdrop starts five blocks below the
-surface. Breaking dirt or grass leaves a dirt background; breaking stone or ore
+Clouds can be toggled in Settings, and the sun and moon are larger. The natural
+cave backdrop starts five blocks below the surface. Breaking dirt or grass
+leaves a dirt background; breaking stone or ore
 reveals a cave background. Lakes are at least four blocks deep, and river
 channels are carved into the terrain with sandy banks.
 River and lake edges have a low, climbable shore; jumping in water or lava near
