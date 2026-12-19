@@ -1925,7 +1925,8 @@ class Game:
         self.screen.fill((55, 82, 91))
         title = self.font.render("Create a new world", True, (245, 247, 240))
         self.screen.blit(title, (90, 42))
-        self.screen.blit(self.small.render("World name", True, (220, 228, 220)), (90, 63))
+        self.screen.blit(self.font.render(
+            "World name", True, (220, 228, 220), letter_spacing=1), (90, 63))
         name_rect = pygame.Rect(90, 84, 530, 40)
         seed_rect = pygame.Rect(90, 343, 530, 40)
         pygame.draw.rect(self.screen, (55, 78, 64) if self.create_input == "name"
@@ -1935,7 +1936,8 @@ class Game:
         pygame.draw.rect(self.screen, (151, 185, 140), name_rect, 2, border_radius=8)
         pygame.draw.rect(self.screen, (151, 185, 140), seed_rect, 2, border_radius=8)
         name_text = self.world_name or "New Wildern"
-        name_label = self.font.render(name_text, True, (245, 247, 240))
+        name_label = self.font.render(name_text, True, (245, 247, 240),
+                                      letter_spacing=1)
         self.screen.blit(name_label, (105, 93))
 
         self.screen.blit(self.font.render("Difficulty", True, (220, 228, 220)), (90, 132))
@@ -1943,9 +1945,11 @@ class Game:
         self.screen.blit(self.font.render("Keep on death", True, (220, 228, 220)),
                          (450, 218))
         self.screen.blit(self.font.render("Character", True, (220, 228, 220)), (650, 125))
-        self.screen.blit(self.small.render("World seed (numbers only; leave blank for random)",
-                                           True, (220, 228, 220)), (90, 318))
-        seed_label = self.font.render(self.world_seed_text or "Random", True, (245, 247, 240))
+        self.screen.blit(self.font.render(
+            "Seed: numbers only; blank = random", True, (220, 228, 220),
+            letter_spacing=1), (90, 318))
+        seed_label = self.font.render(self.world_seed_text or "Random", True,
+                                       (245, 247, 240), letter_spacing=1)
         self.screen.blit(seed_label, (105, 352))
         for button in self.buttons:
             button.draw(self.screen, self.font)
