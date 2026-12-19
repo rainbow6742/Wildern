@@ -53,9 +53,9 @@ appear only at night. A day/night cycle shows the sun during the day and the moo
 and stars at night, with four minutes each of day and night. Passive fish and
 squid can appear in water at any time, and can be attacked along with the
 hostile mobs. Slimes have 3-4 HP, zombies 4-5, fish and squid 2, and Laroms 5.
-The player, mobs, and flowers use blocky square shapes, and text uses a pixel
-style. The player animates while walking, and falling is slowed in water and
-lava. Daylight fades gradually into night and back again.
+The player, mobs, and flowers use blocky square shapes, and menus and HUD text
+use a crisp 5x7 block-glyph font. The player animates while walking, and falling
+is slowed in water and lava. Daylight fades gradually into night and back again.
 Damaged mobs show a health bar; it is hidden while they are at full health.
 The inventory begins empty and has a fixed icon-only slot for every item.
 Craft planks, sticks, and a workbench by hand; place the workbench and press
