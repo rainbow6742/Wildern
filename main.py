@@ -929,6 +929,49 @@ class World:
         return world
 
 
+def move_ground_mob(mob, world, dt, gravity=950):
+    previous_x = mob.x
+    mob.x += mob.vx * dt
+    rect = mob.rect()
+    blocked = False
+    for ty in range(max(0, rect.top // TILE),
+                    min(WORLD_H, (rect.bottom - 1) // TILE + 1)):
+        for tx in range(max(0, rect.left // TILE),
+                        min(world.width, (rect.right - 1) // TILE + 1)):
+            if (world.get(tx, ty) in SOLID_TILES
+                    and rect.colliderect(pygame.Rect(tx * TILE, ty * TILE, TILE, TILE))):
+                mob.x = previous_x
+                blocked = True
+                break
+        if blocked:
+            break
+    if blocked and mob.on_ground:
+        mob.vy = -320
+        mob.on_ground = False
+
+    mob.vy = min(650, mob.vy + gravity * dt)
+    mob.y += mob.vy * dt
+    rect = mob.rect()
+    mob.on_ground = False
+    for ty in range(max(0, rect.top // TILE),
+                    min(WORLD_H, (rect.bottom - 1) // TILE + 1)):
+        for tx in range(max(0, rect.left // TILE),
+                        min(world.width, (rect.right - 1) // TILE + 1)):
+            tile_rect = pygame.Rect(tx * TILE, ty * TILE, TILE, TILE)
+            if world.get(tx, ty) in SOLID_TILES and rect.colliderect(tile_rect):
+                if mob.vy >= 0:
+                    mob.y = tile_rect.top - rect.height
+                    mob.on_ground = True
+                else:
+                    mob.y = tile_rect.bottom
+                mob.vy = 0
+                break
+        if mob.vy == 0:
+            break
+    mob.x = clamp(mob.x, mob.rect().width / 2,
+                  world.width * TILE - mob.rect().width / 2)
+
+
 class Slime:
     def __init__(self, x, y, difficulty):
         self.x = float(x)
@@ -953,19 +996,7 @@ class Slime:
                 self.vy = -340
                 self.jump_timer = random.uniform(0.7, 1.4)
                 self.on_ground = False
-        self.x += self.vx * dt
-        self.vy = min(650, self.vy + 950 * dt)
-        self.y += self.vy * dt
-        rect = self.rect()
-        tile_y = rect.bottom // TILE
-        self.on_ground = False
-        for tx in range(max(0, rect.left // TILE), min(world.width, rect.right // TILE + 1)):
-            if world.get(tx, tile_y) in SOLID_TILES:
-                self.y = tile_y * TILE - rect.height
-                self.vy = 0
-                self.on_ground = True
-                break
-        self.x = clamp(self.x, 20, world.width * TILE - 20)
+        move_ground_mob(self, world, dt)
         self.attack_timer = max(0, self.attack_timer - dt)
         if self.rect().colliderect(player.rect()) and self.attack_timer == 0:
             player.take_damage(8)
@@ -976,37 +1007,63 @@ class Zombie:
     def __init__(self, x, y):
         self.x = float(x)
         self.y = float(y)
+        self.vx = 0
         self.vy = 0
         self.max_health = random.choice((4, 5))
         self.health = self.max_health
         self.attack_timer = 0
+        self.jump_timer = random.uniform(0.8, 1.8)
+        self.on_ground = False
 
     def rect(self):
         return pygame.Rect(int(self.x - 12), int(self.y), 24, 46)
 
     def update(self, world, player, dt):
         dx = player.x - self.x
-        self.x += (1 if dx > 0 else -1) * min(abs(dx), 58 * dt)
-        rect = self.rect()
-        left, right = rect.left // TILE, (rect.right - 1) // TILE
-        top, bottom = rect.top // TILE, (rect.bottom - 1) // TILE
-        for ty in range(max(0, top), min(WORLD_H, bottom + 1)):
-            for tx in range(max(0, left), min(world.width, right + 1)):
-                if world.get(tx, ty) in SOLID_TILES and rect.colliderect(
-                    pygame.Rect(tx * TILE, ty * TILE, TILE, TILE)
-                ):
-                    self.x -= (1 if dx > 0 else -1) * min(abs(dx), 58 * dt)
-                    self.vy = -320
-                    break
-        self.vy = min(600, self.vy + 950 * dt)
-        self.y += self.vy * dt
-        rect = self.rect()
-        foot_y = (rect.bottom - 1) // TILE
-        for tx in range(max(0, rect.left // TILE), min(world.width, rect.right // TILE + 1)):
-            if world.get(tx, foot_y) in SOLID_TILES:
-                self.y = foot_y * TILE - rect.height
-                self.vy = 0
-                break
+        self.vx = (1 if dx > 0 else -1) * min(abs(dx), 58)
+        if self.on_ground and abs(dx) > 40:
+            self.jump_timer -= dt
+            if self.jump_timer <= 0:
+                self.vy = -300
+                self.jump_timer = random.uniform(0.8, 1.8)
+                self.on_ground = False
+        move_ground_mob(self, world, dt)
+        self.attack_timer = max(0, self.attack_timer - dt)
+        if self.rect().colliderect(player.rect()) and self.attack_timer == 0:
+            player.take_damage(10)
+            self.attack_timer = 1.1
+
+
+class Spider:
+    def __init__(self, x, y):
+        self.x = float(x)
+        self.y = float(y)
+        self.vx = 0
+        self.vy = 0
+        self.max_health = 5
+        self.health = self.max_health
+        self.kind = "spider"
+        self.loot = None
+        self.attack_timer = 0
+        self.jump_timer = random.uniform(0.7, 1.5)
+        self.on_ground = False
+        self.direction = 1
+
+    def rect(self):
+        return pygame.Rect(int(self.x - 15), int(self.y), 30, 20)
+
+    def update(self, world, player, dt):
+        dx = player.x - self.x
+        if dx:
+            self.direction = 1 if dx > 0 else -1
+        self.vx = (1 if dx > 0 else -1) * min(abs(dx), 76)
+        if self.on_ground and abs(dx) > 40:
+            self.jump_timer -= dt
+            if self.jump_timer <= 0:
+                self.vy = -340
+                self.jump_timer = random.uniform(0.7, 1.5)
+                self.on_ground = False
+        move_ground_mob(self, world, dt)
         self.attack_timer = max(0, self.attack_timer - dt)
         if self.rect().colliderect(player.rect()) and self.attack_timer == 0:
             player.take_damage(10)
@@ -1136,14 +1193,14 @@ class Player:
         head_y = int((self.y + 10) // TILE)
         return world.get(head_x, head_y) in WATER_TILES
 
-    def water_in_fall_path(self, world, next_y):
+    def fluid_in_fall_path(self, world, next_y):
         rect = self.rect()
         left = max(0, rect.left // TILE)
         right = min(world.width, (rect.right - 1) // TILE + 1)
         top = max(0, int(self.y // TILE))
         bottom = min(WORLD_H, int((next_y + self.h - 1) // TILE) + 1)
         return any(
-            world.get(tx, ty) in WATER_TILES
+            world.get(tx, ty) in FLUID_TILES
             for tx in range(left, right)
             for ty in range(top, bottom)
         )
@@ -1171,6 +1228,7 @@ class Player:
     def update(self, world, keys, dt, world_name):
         left = keys[pygame.K_a] or keys[pygame.K_LEFT]
         right = keys[pygame.K_d] or keys[pygame.K_RIGHT]
+        down = keys[pygame.K_s] or keys[pygame.K_DOWN]
         move = (1 if right else 0) - (1 if left else 0)
         if move:
             self.facing = move
@@ -1178,6 +1236,7 @@ class Player:
         self.vx = move * 210 * self.character["speed"]
         swimming = self.in_water(world) or self.in_lava(world)
         in_lava = self.in_lava(world)
+        diving = swimming and down
         shore_jump = swimming and self.near_fluid_shore(world)
         if ((keys[pygame.K_w] or keys[pygame.K_UP] or keys[pygame.K_SPACE])
                 and (self.on_ground or swimming)):
@@ -1190,7 +1249,9 @@ class Player:
             self.x -= self.vx * dt
             self.vx = 0
 
-        self.vy = min(700, self.vy + (180 if in_lava else 350 if swimming else 1100) * dt)
+        gravity = (650 if in_lava else 700) if diving else (
+            180 if in_lava else 350 if swimming else 1100)
+        self.vy = min(700, self.vy + gravity * dt)
         if swimming:
             swim_rise_limit = (
                 (-SHORE_LAVA_JUMP_SPEED if in_lava else -SHORE_WATER_JUMP_SPEED)
@@ -1198,19 +1259,23 @@ class Player:
                 else (-65 if in_lava else -150)
             )
             self.vy = max(self.vy, swim_rise_limit)
-            self.vy = min(self.vy, 115 if not in_lava else 165)
+            self.vy = min(
+                self.vy,
+                (320 if not in_lava else 300) if diving
+                else (115 if not in_lava else 165),
+            )
         next_y = self.y + self.vy * dt
-        fell_into_water = self.in_water(world) or (
-            self.vy > 0 and self.water_in_fall_path(world, next_y)
+        fell_into_fluid = self.in_water(world) or self.in_lava(world) or (
+            self.vy > 0 and self.fluid_in_fall_path(world, next_y)
         )
-        if self.vy > 0 and not fell_into_water:
+        if self.vy > 0 and not fell_into_fluid:
             self.fall_distance += self.vy * dt
         self.y = next_y
         if self.collides(world):
             self.y -= self.vy * dt
             if self.vy > 0:
                 self.on_ground = True
-                if self.fall_distance >= 12 * TILE and not fell_into_water:
+                if self.fall_distance >= 12 * TILE and not fell_into_fluid:
                     blocks_fallen = self.fall_distance / TILE
                     damage = min(75, max(5, int((blocks_fallen - 11) * 5)))
                     self.take_damage(damage)
@@ -1219,7 +1284,7 @@ class Player:
             self.vy = 0
         else:
             self.on_ground = False
-        if fell_into_water:
+        if fell_into_fluid:
             self.fall_distance = 0
 
         self.x = clamp(self.x, self.w / 2, world.width * TILE - self.w / 2)
@@ -1266,6 +1331,7 @@ class Game:
         self.crafting_scroll = 0
         self.slimes = []
         self.zombies = []
+        self.spiders = []
         self.fish = []
         self.squids = []
         self.laroms = []
@@ -1274,6 +1340,7 @@ class Game:
         self.lava_update_timer = 0
         self.sand_update_timer = 0
         self.zombie_spawn_timer = 0
+        self.spider_spawn_timer = 0
         self.aquatic_spawn_timer = 0
         self.larom_spawn_timer = 0
         self.load_page = 0
@@ -1432,6 +1499,7 @@ class Game:
         self.lava_update_timer = 0
         self.sand_update_timer = 0
         self.zombie_spawn_timer = 0
+        self.spider_spawn_timer = 0
         self.aquatic_spawn_timer = 0
         self.larom_spawn_timer = 0
         self.world_tick = self.world.day_time
@@ -1465,6 +1533,7 @@ class Game:
                 self.player.hotbar[0] = self.player.selected
         self.slimes = []
         self.zombies = []
+        self.spiders = []
         self.fish = []
         self.squids = []
         self.laroms = []
@@ -1584,15 +1653,21 @@ class Game:
         return self.world_tick % DAY_CYCLE_LENGTH >= NIGHT_START
 
     def mobs(self):
-        return (self.slimes, self.zombies, self.fish, self.squids, self.laroms)
+        return (
+            self.slimes, self.zombies, self.spiders,
+            self.fish, self.squids, self.laroms,
+        )
 
     def spawn_environment_mobs(self, dt):
         self.aquatic_spawn_timer += dt
         self.larom_spawn_timer += dt
+        self.spider_spawn_timer += dt
         if self.difficulty == "Peaceful":
             self.zombies.clear()
+            self.spiders.clear()
             self.laroms.clear()
             self.zombie_spawn_timer = 0
+            self.spider_spawn_timer = 0
         elif not self.is_night():
             self.zombies.clear()
             self.zombie_spawn_timer = 0
@@ -1652,6 +1727,39 @@ class Game:
                 if candidates:
                     tx, ty = rng.choice(candidates)
                     self.laroms.append(FluidMob("larom", tx * TILE + 16, ty * TILE + 16))
+
+        if self.spider_spawn_timer >= 12:
+            self.spider_spawn_timer = 0
+            if len(self.spiders) < 5 and self.difficulty != "Peaceful":
+                rng = random.Random(self.world.seed + int(self.world_tick * 10) + 211)
+                center_x = int(self.player.x // TILE)
+                center_y = int(self.player.y // TILE)
+                candidates = []
+                for tx in range(max(2, center_x - 28),
+                                min(self.world.width - 2, center_x + 29)):
+                    min_floor = max(self.world.surface[tx] + 7, center_y - 18, 2)
+                    max_floor = min(WORLD_H - 2, center_y + 19)
+                    for floor_y in range(min_floor, max_floor):
+                        if self.world.get(tx, floor_y) not in SOLID_TILES:
+                            continue
+                        spider = Spider(tx * TILE + TILE // 2,
+                                        floor_y * TILE - 20)
+                        rect = spider.rect()
+                        clear = all(
+                            self.world.get(test_x, test_y)
+                            not in (SOLID_TILES | FLUID_TILES)
+                            for test_x in range(max(0, rect.left // TILE),
+                                                min(self.world.width, (rect.right - 1) // TILE + 1))
+                            for test_y in range(max(0, rect.top // TILE),
+                                                min(WORLD_H, (rect.bottom - 1) // TILE + 1))
+                        )
+                        if clear and not any(
+                            spider.rect().inflate(40, 24).colliderect(other.rect())
+                            for other in self.spiders
+                        ):
+                            candidates.append(spider)
+                if candidates:
+                    self.spiders.append(rng.choice(candidates))
 
     def handle_click(self, pos):
         for button in self.buttons:
@@ -1849,6 +1957,7 @@ class Game:
                 if self.difficulty == "Peaceful":
                     self.slimes.clear()
                     self.zombies.clear()
+                    self.spiders.clear()
                     self.laroms.clear()
                 elif not self.slimes and not self.zombies:
                     rng = random.Random(self.world.seed + 23)
@@ -2283,6 +2392,31 @@ class Game:
             pygame.draw.rect(self.screen, (57, 78, 60), (zx + 2, zy + 37, 7, 8))
             pygame.draw.rect(self.screen, (192, 217, 171), (zx - 5, zy + 9, 3, 3))
             pygame.draw.rect(self.screen, (192, 217, 171), (zx + 3, zy + 9, 3, 3))
+
+        for spider in self.spiders:
+            sx = int(spider.x - self.camera_x)
+            sy = int(spider.y - self.camera_y)
+            for side in (-1, 1):
+                for leg in range(4):
+                    anchor = (sx + side * 7, sy + 8)
+                    knee = (sx + side * (13 + leg * 2),
+                            sy + 3 + leg * 4)
+                    foot = (sx + side * (20 + leg * 3),
+                            sy + 1 + leg * 6)
+                    pygame.draw.line(self.screen, (48, 37, 35),
+                                     anchor, knee, 3)
+                    pygame.draw.line(self.screen, (48, 37, 35),
+                                     knee, foot, 3)
+            pygame.draw.rect(self.screen, (37, 30, 32),
+                             (sx - 10, sy + 5, 20, 12))
+            head_x = sx + spider.direction * 9
+            pygame.draw.rect(self.screen, (55, 42, 43),
+                             (head_x - 5, sy + 3, 10, 10))
+            eye_x = head_x + spider.direction * 2
+            pygame.draw.rect(self.screen, (238, 76, 62),
+                             (eye_x - 3, sy + 6, 2, 2))
+            pygame.draw.rect(self.screen, (238, 76, 62),
+                             (eye_x + 2, sy + 6, 2, 2))
 
         for group in (self.fish, self.squids, self.laroms):
             for mob in group:
@@ -2987,13 +3121,16 @@ class Game:
             enemies.remove(enemy)
             loot = getattr(enemy, "loot",
                            "rotten_flesh" if isinstance(enemy, Zombie) else "slime")
-            self.player.inventory[loot] += 1
-            self.assign_hotbar(loot)
-            self.message = f"+1 {loot.replace('_', ' ')}"
+            if loot:
+                self.player.inventory[loot] += 1
+                self.assign_hotbar(loot)
+                self.message = f"+1 {loot.replace('_', ' ')}"
+            else:
+                self.message = f"{enemy.kind.title()} defeated"
             self.message_timer = 1.5
         else:
-            self.message = f"{enemy.kind.title()} hit!" if isinstance(
-                enemy, FluidMob) else "Monster hit!"
+            kind = getattr(enemy, "kind", None)
+            self.message = f"{kind.title()} hit!" if kind else "Monster hit!"
             self.message_timer = 0.8
 
     def handle_inventory_click(self, pos):

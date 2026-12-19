@@ -31,6 +31,7 @@ cd /root/wildern
 
 - Move: A/D or arrow keys
 - Jump: W, Up arrow, or Space
+- Swim downward faster: hold S or Down arrow in water or lava
 - Look left/right: Q/E; hold Shift with Q or E to recenter
 - Settings (main menu or pause menu): choose left, normal, or right view,
   adjust zoom, and toggle clouds on or off
@@ -90,7 +91,9 @@ water or lava. Empty hotbar slots disappear when their item count reaches zero
 and return when the item is collected again. Underground lava also flows and can be swum
 through; a guaranteed lava vent sits underground near the world center, with
 additional deep pools. Lava slows upward movement and deals 15 HP/s; Laroms in
-lava attack for 10 damage. Wood, stone, iron, and diamond armor can be crafted
+lava attack for 10 damage. Hostile cave spiders spawn underground and attack
+for 10 damage. Slimes and zombies jump while chasing and jump over obstacles.
+Wood, stone, iron, and diamond armor can be crafted
 at a workbench and equipped from the inventory; each tier reduces incoming
 damage. Health naturally regenerates at 1 HP/s. Eating an apple grants
 Regeneration I for 100 seconds, adding 3 HP/s; the effect and remaining time
