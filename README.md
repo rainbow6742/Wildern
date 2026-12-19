@@ -32,6 +32,7 @@ cd /root/wildern
 - Move: A/D or arrow keys
 - Jump: W, Up arrow, or Space
 - Look left/right: Q/E; hold Shift with Q or E to recenter
+- Main menu Settings: choose left, normal, or right view and adjust zoom
 - Mine: hold the left mouse button to mine within five blocks; walls are mined
   first, so you cannot mine through them
 - Place: right mouse button
@@ -39,10 +40,11 @@ cd /root/wildern
 - Open inventory and hand-crafting: I
 - Place a workbench, stand nearby, then press Enter for workbench recipes; press Enter again to close
 - Pause / resume: Escape
-- Eat an apple: R
+- Eat an apple: Enter (or R when not near a workbench)
 - Choose hotbar slot: number keys 1-9 or click a slot
 - Save: F5
-- Click a placed bed to set your respawn point
+- Click a placed bed to set your respawn point; use one at night to skip to sunrise
+- Pause menu: Save & Exit saves before closing; Exit asks whether to discard unsaved changes
 
 Worlds have caves, underground coal/iron/copper/diamond, lakes and rivers,
 deep slate, and an unbreakable bedrock floor. Trees and leaves are mineable
@@ -51,6 +53,9 @@ appear only at night. A day/night cycle shows the sun during the day and the moo
 and stars at night, with four minutes each of day and night. Passive fish and
 squid can appear in water at any time, and can be attacked along with the
 hostile mobs. Slimes have 3-4 HP, zombies 4-5, fish and squid 2, and Laroms 5.
+The player, mobs, and flowers use blocky square shapes, and text uses a pixel
+style. The player animates while walking, and falling is slowed in water and
+lava. Daylight fades gradually into night and back again.
 Damaged mobs show a health bar; it is hidden while they are at full health.
 The inventory begins empty and has a fixed icon-only slot for every item.
 Craft planks, sticks, and a workbench by hand; place the workbench and press
@@ -75,8 +80,11 @@ channels are carved into the terrain with sandy banks.
 River and lake edges have a low, climbable shore; jumping in water or lava near
 land can lift you about 1.5 blocks to help you get out.
 Water visibly animates, falls into open spaces, and spreads a limited distance
-when blocked, so it cannot flood the whole world; it does not push the player, and landing
-in water cancels fall damage. Underground lava also flows and can be swum
+when blocked, up to 10 tiles; it can fall up to 99,999 tiles (subject to the
+world's height) and is generated in newly explored sections. It does not push
+the player, and landing in water cancels fall damage. Blocks can be placed in
+water or lava. Empty hotbar slots disappear when their item count reaches zero
+and return when the item is collected again. Underground lava also flows and can be swum
 through; a guaranteed lava vent sits underground near the world center, with
 additional deep pools. Lava slows upward movement and deals 15 HP/s; Laroms in
 lava attack for 10 damage. Wood, stone, iron, and diamond armor can be crafted

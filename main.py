@@ -75,8 +75,8 @@ HOTBAR_SIZE = 9
 WATER_TILES = {"water", "flowing_water"}
 LAVA_TILES = {"lava", "flowing_lava"}
 FLUID_TILES = WATER_TILES | LAVA_TILES
-MAX_WATER_FALL = 18
-MAX_WATER_SPREAD = 5
+MAX_WATER_FALL = 99999
+MAX_WATER_SPREAD = 10
 WATER_UPDATE_INTERVAL = 0.18
 LAVA_UPDATE_INTERVAL = 0.36
 MAX_LAVA_FALL = 14
@@ -142,6 +142,28 @@ CHARACTERS = [
 
 def clamp(value, low, high):
     return max(low, min(high, value))
+
+
+def night_strength_at(day_time):
+    phase = day_time % DAY_CYCLE_LENGTH
+    if phase < DAY_LENGTH - 8:
+        return 0.0
+    if phase < DAY_LENGTH:
+        return (phase - (DAY_LENGTH - 8)) / 8
+    if phase < DAY_CYCLE_LENGTH - 8:
+        return 1.0
+    return 1 - (phase - (DAY_CYCLE_LENGTH - 8)) / 8
+
+
+class PixelFont:
+    def __init__(self, size, bold=False):
+        self.font = pygame.font.Font(None, max(1, size // 2))
+        self.font.set_bold(bold)
+
+    def render(self, text, antialias, color, background=None):
+        surface = self.font.render(text, False, color, background)
+        return pygame.transform.scale(surface, (surface.get_width() * 2,
+                                                surface.get_height() * 2))
 
 
 class Button:
@@ -947,6 +969,7 @@ class Player:
         self.attack_animation_timer = 0
         self.attack_animation_duration = 0.24
         self.attack_direction = 1
+        self.walk_time = 0.0
 
     def rect(self):
         return pygame.Rect(int(self.x - self.w / 2), int(self.y), self.w, self.h)
@@ -1026,6 +1049,7 @@ class Player:
         move = (1 if right else 0) - (1 if left else 0)
         if move:
             self.facing = move
+            self.walk_time += dt * 9
         self.vx = move * 210 * self.character["speed"]
         swimming = self.in_water(world) or self.in_lava(world)
         in_lava = self.in_lava(world)
@@ -1049,6 +1073,7 @@ class Player:
                 else (-65 if in_lava else -150)
             )
             self.vy = max(self.vy, swim_rise_limit)
+            self.vy = min(self.vy, 115 if not in_lava else 165)
         next_y = self.y + self.vy * dt
         fell_into_water = self.in_water(world) or (
             self.vy > 0 and self.water_in_fall_path(world, next_y)
@@ -1081,12 +1106,18 @@ class Game:
         pygame.init()
         pygame.display.set_caption("Wildern")
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        self.scene_surface = pygame.Surface((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
-        self.font = pygame.font.SysFont("arial", 20)
-        self.small = pygame.font.SysFont("arial", 16)
-        self.tiny = pygame.font.SysFont("arial", 10)
-        self.title_font = pygame.font.SysFont("arial", 58, bold=True)
+        self.font = PixelFont(20)
+        self.small = PixelFont(16)
+        self.tiny = PixelFont(10)
+        self.title_font = PixelFont(58, bold=True)
         self.state = "menu"
+        self.settings_return_state = "menu"
+        self.exit_return_state = "menu"
+        self.view_mode = "normal"
+        self.zoom_levels = (0.65, 0.8, 1.0, 1.2, 1.4)
+        self.zoom_index = 2
         self.world = None
         self.player = None
         self.world_name = ""
@@ -1139,9 +1170,27 @@ class Game:
         cx = WIDTH // 2
         if self.state == "menu":
             self.buttons = [
-                Button((cx - 150, 230, 300, 54), "Create World", "create"),
-                Button((cx - 150, 300, 300, 54), "Load World", "load"),
-                Button((cx - 150, 370, 300, 54), "Quit", "quit"),
+                Button((cx - 150, 205, 300, 50), "Create World", "create"),
+                Button((cx - 150, 270, 300, 50), "Load World", "load"),
+                Button((cx - 150, 335, 300, 50), "Settings", "settings"),
+                Button((cx - 150, 400, 300, 50), "Exit", "quit"),
+            ]
+        elif self.state == "settings":
+            self.buttons = [
+                Button((145, 190, 200, 48), "Left View", "view_left",
+                       self.view_mode == "left"),
+                Button((380, 190, 200, 48), "Normal View", "view_normal",
+                       self.view_mode == "normal"),
+                Button((615, 190, 200, 48), "Right View", "view_right",
+                       self.view_mode == "right"),
+                Button((245, 305, 190, 48), "Zoom Out", "zoom_out"),
+                Button((525, 305, 190, 48), "Zoom In", "zoom_in"),
+                Button((cx - 100, 410, 200, 48), "Back", "settings_back"),
+            ]
+        elif self.state == "confirm_exit":
+            self.buttons = [
+                Button((290, 315, 170, 48), "Yes", "exit_yes"),
+                Button((500, 315, 170, 48), "No", "exit_no"),
             ]
         elif self.state == "create":
             self.buttons = [
@@ -1210,11 +1259,13 @@ class Game:
             ]
         elif self.state == "paused":
             self.buttons = [
-                Button((cx - 150, 178, 300, 44), "Resume", "resume"),
-                Button((cx - 150, 228, 300, 44), "Save World", "pause_save"),
-                Button((cx - 150, 278, 300, 44), "Edit World", "pause_edit"),
-                Button((cx - 150, 328, 300, 44), "Load World", "pause_load"),
-                Button((cx - 150, 378, 300, 44), "Save & Main Menu", "pause_menu"),
+                Button((cx - 150, 160, 300, 40), "Resume", "resume"),
+                Button((cx - 150, 205, 300, 40), "Save World", "pause_save"),
+                Button((cx - 150, 250, 300, 40), "Edit World", "pause_edit"),
+                Button((cx - 150, 295, 300, 40), "Load World", "pause_load"),
+                Button((cx - 150, 340, 300, 40), "Save & Main Menu", "pause_menu"),
+                Button((cx - 150, 385, 300, 40), "Save & Exit", "pause_exit"),
+                Button((cx - 150, 430, 300, 40), "Exit", "quit"),
             ]
 
     def world_files(self):
@@ -1293,6 +1344,7 @@ class Game:
                                  if self.world.get(tx, y) in ("grass", "sand")), 24)
                 self.slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22,
                                          self.difficulty))
+        self.refresh_hotbar()
         self.state = "playing"
         self.inventory_open = False
         self.workbench_open = False
@@ -1309,7 +1361,7 @@ class Game:
             self.world.spawn = self.world.default_spawn.copy()
         self.camera_x = clamp(self.player.x - WIDTH // 2, 0, self.world.width * TILE - WIDTH)
         self.camera_y = clamp(self.player.y - HEIGHT * 0.58, 0, WORLD_H * TILE - HEIGHT)
-        self.look_offset = 0
+        self.look_offset = {"left": -300, "normal": 0, "right": 300}[self.view_mode]
         self.message = f"Welcome to {self.world.name}"
         self.message_timer = 4
         self.setup_buttons()
@@ -1321,6 +1373,7 @@ class Game:
             self.player.selected_slot = 0
             self.player.selected = None
             self.player.armor = None
+        self.refresh_hotbar()
         spawn = self.world.spawn or self.world.default_spawn
         if spawn:
             self.player.x = spawn[0] * TILE + TILE // 2
@@ -1481,8 +1534,37 @@ class Game:
                     self.load_return_state = "menu"
                     self.state = "load"
                 elif action == "quit":
+                    self.exit_return_state = self.state
+                    self.state = "confirm_exit"
+                elif action == "exit_yes":
                     pygame.quit()
                     sys.exit()
+                elif action == "exit_no":
+                    self.state = self.exit_return_state
+                elif action == "settings":
+                    self.settings_return_state = "menu"
+                    self.state = "settings"
+                elif action == "settings_back":
+                    self.state = self.settings_return_state
+                elif action in ("view_left", "view_normal", "view_right"):
+                    self.view_mode = action.removeprefix("view_")
+                    self.look_offset = {"left": -300, "normal": 0, "right": 300}[
+                        self.view_mode]
+                elif action == "zoom_out":
+                    self.zoom_index = max(0, self.zoom_index - 1)
+                elif action == "zoom_in":
+                    self.zoom_index = min(len(self.zoom_levels) - 1,
+                                          self.zoom_index + 1)
+                elif action == "pause_exit":
+                    try:
+                        self.world.save(self.player)
+                    except OSError as exc:
+                        self.message = f"Could not save world: {exc}"
+                        self.message_timer = 5
+                        self.state = "paused"
+                    else:
+                        pygame.quit()
+                        sys.exit()
                 elif action == "back":
                     self.state = self.load_return_state if self.state == "load" else "menu"
                     if self.state == "paused":
@@ -1657,14 +1739,57 @@ class Game:
             pygame.draw.line(self.screen, (48, 113, 48), (x, HEIGHT - 111), (x, HEIGHT - 128), 3)
             pygame.draw.circle(self.screen, (54, 125, 53), (x, HEIGHT - 140), 27)
             pygame.draw.circle(self.screen, (71, 146, 63), (x - 10, HEIGHT - 148), 12)
-        pygame.draw.rect(self.screen, (25, 38, 42), (WIDTH // 2 - 235, 65, 470, 340),
+        pygame.draw.rect(self.screen, (25, 38, 42), (WIDTH // 2 - 235, 45, 470, 450),
                          border_radius=18)
-        pygame.draw.rect(self.screen, (145, 178, 132), (WIDTH // 2 - 235, 65, 470, 340),
+        pygame.draw.rect(self.screen, (145, 178, 132), (WIDTH // 2 - 235, 45, 470, 450),
                          3, border_radius=18)
         title = self.title_font.render("WILDERN", True, (232, 210, 145))
         self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 125)))
         subtitle = self.small.render("GATHER • BUILD • EXPLORE", True, (205, 222, 209))
         self.screen.blit(subtitle, subtitle.get_rect(center=(WIDTH // 2, 170)))
+        for button in self.buttons:
+            button.draw(self.screen, self.font)
+
+    def draw_settings(self):
+        self.screen.fill((30, 47, 57))
+        pygame.draw.rect(self.screen, (25, 38, 42),
+                         (WIDTH // 2 - 340, 65, 680, 410))
+        pygame.draw.rect(self.screen, (145, 178, 132),
+                         (WIDTH // 2 - 340, 65, 680, 410), 3)
+        title = self.title_font.render("SETTINGS", True, (232, 210, 145))
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 120)))
+        self.screen.blit(self.small.render("View", True, (220, 228, 220)),
+                         (WIDTH // 2 - 28, 160))
+        zoom_label = self.small.render(
+            f"Zoom  {self.zoom_levels[self.zoom_index]:.2f}x", True,
+            (220, 228, 220))
+        self.screen.blit(zoom_label, zoom_label.get_rect(center=(WIDTH // 2, 277)))
+        for button in self.buttons:
+            button.draw(self.screen, self.font)
+
+    def draw_confirm_exit(self):
+        if self.exit_return_state == "paused" and self.world:
+            self.draw_world()
+            shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            shade.fill((9, 16, 18, 185))
+            self.screen.blit(shade, (0, 0))
+        else:
+            buttons = self.buttons
+            self.buttons = []
+            self.draw_menu()
+            self.buttons = buttons
+            shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            shade.fill((9, 16, 18, 145))
+            self.screen.blit(shade, (0, 0))
+        panel = pygame.Rect(190, 105, 580, 320)
+        pygame.draw.rect(self.screen, (32, 41, 43), panel)
+        pygame.draw.rect(self.screen, (193, 139, 112), panel, 3)
+        title = self.font.render("Discard unsaved changes?", True,
+                                 (244, 216, 186))
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 165)))
+        detail = self.small.render("Yes exits now. No returns to the previous screen.",
+                                   True, (222, 224, 212))
+        self.screen.blit(detail, detail.get_rect(center=(WIDTH // 2, 220)))
         for button in self.buttons:
             button.draw(self.screen, self.font)
 
@@ -1791,40 +1916,44 @@ class Game:
     def world_to_screen(self, tx, ty):
         return int(tx * TILE - self.camera_x), int(ty * TILE - self.camera_y)
 
+    def screen_to_canvas(self, pos):
+        zoom = self.zoom_levels[self.zoom_index]
+        offset_x = (WIDTH - WIDTH * zoom) / 2
+        offset_y = (HEIGHT - HEIGHT * zoom) / 2
+        return ((pos[0] - offset_x) / zoom, (pos[1] - offset_y) / zoom)
+
     def draw_world(self):
+        display = self.screen
+        self.screen = self.scene_surface
         cycle_phase = self.world_tick % DAY_CYCLE_LENGTH
-        if cycle_phase < DAY_LENGTH - 8:
-            night_strength = 0
-        elif cycle_phase < DAY_LENGTH:
-            night_strength = (cycle_phase - (DAY_LENGTH - 8)) / 8
-        elif cycle_phase < NIGHT_START + 8:
-            night_strength = 1 - (cycle_phase - NIGHT_START) / 8
-        else:
-            night_strength = 1
+        night_strength = night_strength_at(cycle_phase)
         night_sky = (18, 27, 55)
         sky = tuple(int(day * (1 - night_strength) + night * night_strength)
                     for day, night in zip(SKY, night_sky))
         self.screen.fill(sky)
-        if cycle_phase < DAY_LENGTH:
-            progress = cycle_phase / DAY_LENGTH
+        if cycle_phase < DAY_LENGTH or cycle_phase >= DAY_CYCLE_LENGTH - 8:
+            progress = cycle_phase / DAY_LENGTH if cycle_phase < DAY_LENGTH else 0
             celestial_x = int(80 + progress * (WIDTH - 160))
             celestial_y = int(98 + math.sin(progress * math.pi) * 55)
-            pygame.draw.circle(self.screen, (255, 228, 115),
-                               (celestial_x, celestial_y), 23)
-            pygame.draw.circle(self.screen, (255, 245, 180),
-                               (celestial_x - 6, celestial_y - 6), 7)
-        else:
+            opacity = 1 - night_strength
+            sun = tuple(int(day * opacity + background * (1 - opacity))
+                        for day, background in zip((255, 228, 115), sky))
+            pygame.draw.rect(self.screen, sun, (celestial_x - 12, celestial_y - 12, 24, 24))
+        if cycle_phase >= DAY_LENGTH:
             progress = (cycle_phase - DAY_LENGTH) / NIGHT_LENGTH
             celestial_x = int(80 + progress * (WIDTH - 160))
             celestial_y = int(98 + math.sin(progress * math.pi) * 55)
-            pygame.draw.circle(self.screen, (234, 239, 222),
-                               (celestial_x, celestial_y), 19)
-            pygame.draw.circle(self.screen, night_sky,
-                               (celestial_x + 9, celestial_y - 7), 16)
+            opacity = night_strength
+            moon = tuple(int(light * opacity + background * (1 - opacity))
+                         for light, background in zip((234, 239, 222), sky))
+            pygame.draw.rect(self.screen, moon, (celestial_x - 10, celestial_y - 10, 20, 20))
+            pygame.draw.rect(self.screen, sky, (celestial_x + 1, celestial_y - 11, 12, 12))
+            star = tuple(int(light * night_strength + background * (1 - night_strength))
+                         for light, background in zip((221, 229, 239), sky))
             for index in range(24):
                 star_x = (index * 197 + 31) % WIDTH
                 star_y = (index * 83 + 17) % 175
-                pygame.draw.circle(self.screen, (221, 229, 239),
+                pygame.draw.circle(self.screen, star,
                                    (star_x, star_y), 1 if index % 3 else 2)
         for cloud_x in range(int(self.camera_x * 0.35) // 240 - 1,
                              int((self.camera_x * 0.35 + WIDTH) // 240) + 2):
@@ -1942,18 +2071,22 @@ class Game:
         self.draw_decorations()
 
         px = int(self.player.x - self.camera_x)
-        py = int(self.player.y - self.camera_y)
+        walk = math.sin(self.player.walk_time) if abs(self.player.vx) > 0 else 0
+        bob = abs(walk) * 2
+        py = int(self.player.y - self.camera_y - bob)
         char = self.player.character
-        pygame.draw.ellipse(self.screen, (60, 67, 55), (px - 17, py + 42, 34, 9))
-        pygame.draw.rect(self.screen, (52, 65, 81), (px - 10, py + 38, 8, 9), border_radius=3)
-        pygame.draw.rect(self.screen, (52, 65, 81), (px + 2, py + 38, 8, 9), border_radius=3)
-        pygame.draw.rect(self.screen, char["color"], (px - 12, py + 14, 24, 27), border_radius=5)
+        pygame.draw.rect(self.screen, (60, 67, 55), (px - 17, py + 42, 34, 7))
+        leg_swing = int(walk * 4)
+        pygame.draw.rect(self.screen, (52, 65, 81),
+                         (px - 10 + leg_swing, py + 35, 8, 12))
+        pygame.draw.rect(self.screen, (52, 65, 81),
+                         (px + 2 - leg_swing, py + 35, 8, 12))
+        pygame.draw.rect(self.screen, char["color"], (px - 12, py + 13, 24, 24))
+        pygame.draw.rect(self.screen, tuple(max(0, c - 28) for c in char["color"]),
+                         (px + 6, py + 13, 6, 24))
         if self.player.armor:
             pygame.draw.rect(self.screen, COLORS[self.player.armor],
-                             (px - 13, py + 18, 26, 19), border_radius=5)
-            pygame.draw.line(self.screen, (235, 230, 205), (px, py + 20), (px, py + 34), 2)
-        pygame.draw.rect(self.screen, tuple(max(0, c - 28) for c in char["color"]),
-                         (px - 12, py + 35, 24, 6), border_radius=2)
+                             (px - 13, py + 17, 26, 19))
         if self.player.attack_animation_timer > 0:
             progress = 1 - self.player.attack_animation_timer / self.player.attack_animation_duration
             swing = -1.1 + progress * 2.2
@@ -1978,58 +2111,53 @@ class Game:
         else:
             pygame.draw.rect(self.screen, (221, 178, 135),
                              (px + (10 if self.player.facing > 0 else -13),
-                              py + 20, 6, 14), border_radius=3)
-        pygame.draw.circle(self.screen, (221, 178, 135), (px, py + 10), 11)
-        pygame.draw.arc(self.screen, (79, 53, 38), (px - 11, py, 22, 16), 0, math.pi, 4)
+                              py + 19 + leg_swing, 6, 14))
+        pygame.draw.rect(self.screen, (221, 178, 135), (px - 10, py + 1, 20, 12))
+        pygame.draw.rect(self.screen, (79, 53, 38), (px - 11, py, 22, 4))
         eye_x = px + (4 if self.player.facing > 0 else -4)
-        pygame.draw.circle(self.screen, (48, 53, 60), (eye_x, py + 10), 2)
-        pygame.draw.rect(self.screen, (48, 53, 60), (px - 12, py + 45, 10, 4), border_radius=2)
-        pygame.draw.rect(self.screen, (48, 53, 60), (px + 2, py + 45, 10, 4), border_radius=2)
+        pygame.draw.rect(self.screen, (48, 53, 60), (eye_x, py + 7, 3, 3))
 
         for slime in self.slimes:
             sx = int(slime.x - self.camera_x)
             sy = int(slime.y - self.camera_y)
-            pygame.draw.ellipse(self.screen, (44, 104, 57), (sx - 15, sy + 15, 30, 7))
-            pygame.draw.ellipse(self.screen, (73, 185, 97), (sx - 13, sy + 2, 26, 19))
-            pygame.draw.ellipse(self.screen, (137, 230, 143), (sx - 8, sy + 5, 9, 5))
-            pygame.draw.circle(self.screen, (35, 73, 46), (sx - 4, sy + 12), 2)
-            pygame.draw.circle(self.screen, (35, 73, 46), (sx + 5, sy + 12), 2)
+            pygame.draw.rect(self.screen, (44, 104, 57), (sx - 15, sy + 15, 30, 7))
+            pygame.draw.rect(self.screen, (73, 185, 97), (sx - 13, sy + 2, 26, 19))
+            pygame.draw.rect(self.screen, (137, 230, 143), (sx - 8, sy + 5, 8, 4))
+            pygame.draw.rect(self.screen, (35, 73, 46), (sx - 5, sy + 11, 3, 3))
+            pygame.draw.rect(self.screen, (35, 73, 46), (sx + 3, sy + 11, 3, 3))
         for zombie in self.zombies:
             zx = int(zombie.x - self.camera_x)
             zy = int(zombie.y - self.camera_y)
-            pygame.draw.ellipse(self.screen, (55, 62, 49), (zx - 14, zy + 42, 28, 8))
-            pygame.draw.rect(self.screen, (72, 131, 76), (zx - 9, zy + 2, 18, 19), border_radius=4)
-            pygame.draw.rect(self.screen, (69, 106, 66), (zx - 11, zy + 19, 22, 18), border_radius=3)
+            pygame.draw.rect(self.screen, (55, 62, 49), (zx - 14, zy + 42, 28, 8))
+            pygame.draw.rect(self.screen, (72, 131, 76), (zx - 9, zy + 2, 18, 19))
+            pygame.draw.rect(self.screen, (69, 106, 66), (zx - 11, zy + 19, 22, 18))
             pygame.draw.rect(self.screen, (72, 131, 76), (zx - 16, zy + 20, 6, 16))
             pygame.draw.rect(self.screen, (72, 131, 76), (zx + 10, zy + 20, 6, 16))
             pygame.draw.rect(self.screen, (57, 78, 60), (zx - 9, zy + 37, 7, 8))
             pygame.draw.rect(self.screen, (57, 78, 60), (zx + 2, zy + 37, 7, 8))
-            pygame.draw.circle(self.screen, (192, 217, 171), (zx - 4, zy + 10), 2)
-            pygame.draw.circle(self.screen, (192, 217, 171), (zx + 4, zy + 10), 2)
+            pygame.draw.rect(self.screen, (192, 217, 171), (zx - 5, zy + 9, 3, 3))
+            pygame.draw.rect(self.screen, (192, 217, 171), (zx + 3, zy + 9, 3, 3))
 
         for group in (self.fish, self.squids, self.laroms):
             for mob in group:
                 mx = int(mob.x - self.camera_x)
                 my = int(mob.y - self.camera_y)
                 if mob.kind == "fish":
-                    pygame.draw.ellipse(self.screen, (236, 150, 73), (mx - 10, my - 6, 18, 12))
-                    pygame.draw.polygon(self.screen, (218, 112, 62),
-                                        ((mx + 7, my), (mx + 14, my - 6), (mx + 14, my + 6)))
-                    pygame.draw.circle(self.screen, (34, 43, 48), (mx - 4, my - 1), 2)
+                    pygame.draw.rect(self.screen, (236, 150, 73), (mx - 10, my - 6, 18, 12))
+                    pygame.draw.rect(self.screen, (218, 112, 62), (mx + 7, my - 3, 8, 7))
+                    pygame.draw.rect(self.screen, (34, 43, 48), (mx - 4, my - 2, 3, 3))
                 elif mob.kind == "squid":
-                    pygame.draw.ellipse(self.screen, (134, 128, 200), (mx - 10, my - 9, 20, 17))
+                    pygame.draw.rect(self.screen, (134, 128, 200), (mx - 10, my - 9, 20, 15))
                     for tentacle in range(-2, 3):
-                        pygame.draw.line(self.screen, (169, 158, 220),
-                                         (mx + tentacle * 3, my + 5),
-                                         (mx + tentacle * 4, my + 12), 2)
-                    pygame.draw.circle(self.screen, (241, 238, 221), (mx - 4, my - 2), 2)
-                    pygame.draw.circle(self.screen, (241, 238, 221), (mx + 4, my - 2), 2)
+                        pygame.draw.rect(self.screen, (169, 158, 220),
+                                         (mx + tentacle * 3, my + 5, 3, 8))
+                    pygame.draw.rect(self.screen, (241, 238, 221), (mx - 5, my - 3, 3, 3))
+                    pygame.draw.rect(self.screen, (241, 238, 221), (mx + 2, my - 3, 3, 3))
                 else:
-                    pygame.draw.ellipse(self.screen, (201, 67, 38), (mx - 11, my - 8, 22, 17))
-                    pygame.draw.polygon(self.screen, (238, 126, 46),
-                                        ((mx - 6, my - 6), (mx - 2, my - 13), (mx + 1, my - 6)))
-                    pygame.draw.circle(self.screen, (255, 222, 113), (mx - 4, my - 2), 2)
-                    pygame.draw.circle(self.screen, (255, 222, 113), (mx + 4, my - 2), 2)
+                    pygame.draw.rect(self.screen, (201, 67, 38), (mx - 11, my - 8, 22, 17))
+                    pygame.draw.rect(self.screen, (238, 126, 46), (mx - 6, my - 13, 7, 6))
+                    pygame.draw.rect(self.screen, (255, 222, 113), (mx - 5, my - 3, 3, 3))
+                    pygame.draw.rect(self.screen, (255, 222, 113), (mx + 2, my - 3, 3, 3))
 
         for group in self.mobs():
             for mob in group:
@@ -2042,6 +2170,14 @@ class Game:
         self.draw_hud()
         if self.inventory_open:
             self.draw_inventory()
+        scene = self.screen
+        self.screen = display
+        self.screen.fill((18, 27, 35))
+        zoom = self.zoom_levels[self.zoom_index]
+        scaled_size = (max(1, int(WIDTH * zoom)), max(1, int(HEIGHT * zoom)))
+        scaled = pygame.transform.scale(scene, scaled_size)
+        self.screen.blit(scaled, ((WIDTH - scaled_size[0]) // 2,
+                                  (HEIGHT - scaled_size[1]) // 2))
 
     def draw_mob_health_bar(self, mob):
         if mob.health >= mob.max_health:
@@ -2074,17 +2210,18 @@ class Game:
             base_x, base_y = sx + TILE // 2, sy
             detail = (tx * 7919 + self.world.seed) % 17
             if detail < 5:
-                pygame.draw.line(self.screen, (48, 113, 48), (base_x, base_y),
-                                 (base_x - 2, base_y - 11), 2)
+                pygame.draw.rect(self.screen, (48, 113, 48),
+                                 (base_x - 3, base_y - 12, 3, 12))
                 petal = (238, 216, 111) if tx % 2 else (226, 130, 123)
-                pygame.draw.circle(self.screen, petal, (base_x - 2, base_y - 12), 4)
-                pygame.draw.circle(self.screen, (248, 231, 173), (base_x - 2, base_y - 12), 1)
+                pygame.draw.rect(self.screen, petal, (base_x - 6, base_y - 18, 8, 7))
+                pygame.draw.rect(self.screen, (248, 231, 173),
+                                 (base_x - 3, base_y - 16, 3, 3))
             elif detail < 9:
-                pygame.draw.ellipse(self.screen, (67, 151, 59), (sx + 3, sy - 7, 13, 8))
-                pygame.draw.ellipse(self.screen, (83, 171, 69), (sx + 15, sy - 5, 14, 7))
+                pygame.draw.rect(self.screen, (67, 151, 59), (sx + 3, sy - 7, 13, 8))
+                pygame.draw.rect(self.screen, (83, 171, 69), (sx + 15, sy - 5, 14, 7))
             elif detail == 10:
-                pygame.draw.ellipse(self.screen, (133, 115, 87), (sx + 6, sy - 5, 20, 7))
-                pygame.draw.ellipse(self.screen, (162, 146, 111), (sx + 10, sy - 7, 11, 6))
+                pygame.draw.rect(self.screen, (133, 115, 87), (sx + 6, sy - 5, 20, 7))
+                pygame.draw.rect(self.screen, (162, 146, 111), (sx + 10, sy - 7, 11, 6))
 
     def item_icon(self, item, rect, muted=False):
         if not item:
@@ -2350,7 +2487,7 @@ class Game:
         for button in self.buttons:
             button.draw(self.screen, self.font)
         self.screen.blit(self.small.render("ESC to resume", True, (207, 220, 207)),
-                         (WIDTH // 2 - 50, 447))
+                         (WIDTH // 2 - 50, 480))
 
     def recipe_costs(self, costs):
         return " + ".join(f"{count} {item.replace('_', ' ')}" for item, count in costs.items())
@@ -2427,6 +2564,24 @@ class Game:
                         self.player.selected = item
                     break
 
+    def refresh_hotbar(self):
+        for index, item in enumerate(self.player.hotbar):
+            if item and self.player.inventory.get(item, 0) <= 0:
+                self.player.hotbar[index] = ""
+        self.player.selected = self.player.hotbar[self.player.selected_slot] or None
+
+    def eat_apple(self):
+        if self.player.inventory["apple"] <= 0:
+            return False
+        self.player.inventory["apple"] -= 1
+        self.player.hunger = min(100, self.player.hunger + 30)
+        self.player.regeneration_timer = max(
+            self.player.regeneration_timer, FOOD_REGEN_DURATION)
+        self.message = "Regeneration I for 100 seconds"
+        self.message_timer = 1.5
+        self.refresh_hotbar()
+        return True
+
     def mine_or_place(self, world_mouse, place):
         tx = int(world_mouse[0] // TILE)
         ty = int(world_mouse[1] // TILE)
@@ -2456,8 +2611,9 @@ class Game:
             tile = self.player.selected
             placeable = {"dirt", "stone", "deepslate", "wood", "leaf", "sand",
                          "planks", "workbench", "torch", "bed"}
+            destination = self.world.get(tx, ty)
             if (tile in placeable and self.player.inventory[tile] > 0
-                    and not self.world.get(tx, ty)):
+                    and (destination is None or destination in FLUID_TILES)):
                 target = pygame.Rect(tx * TILE, ty * TILE, TILE, TILE)
                 if not target.colliderect(self.player.rect()):
                     self.world.set(tx, ty, tile)
@@ -2706,35 +2862,37 @@ class Game:
                 if not self.inventory_open:
                     self.workbench_open = False
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                self.interact_with_workbench()
+                if self.nearby_workbench():
+                    self.interact_with_workbench()
+                else:
+                    self.eat_apple()
             elif self.inventory_open:
                 return
             elif event.key == pygame.K_q:
                 self.look_offset = -300
+                self.view_mode = "left"
                 if event.mod & pygame.KMOD_SHIFT:
                     self.look_offset = 0
+                    self.view_mode = "normal"
             elif event.key == pygame.K_e:
                 self.look_offset = 300
+                self.view_mode = "right"
                 if event.mod & pygame.KMOD_SHIFT:
                     self.look_offset = 0
+                    self.view_mode = "normal"
             elif event.key == pygame.K_F5:
                 self.world.save(self.player)
                 self.message = "World saved"
                 self.message_timer = 2
             elif event.key == pygame.K_f:
                 self.attack()
-            elif event.key == pygame.K_r and self.player.inventory["apple"]:
-                self.player.inventory["apple"] -= 1
-                self.player.hunger = min(100, self.player.hunger + 30)
-                self.player.regeneration_timer = max(
-                    self.player.regeneration_timer, FOOD_REGEN_DURATION)
-                self.message = "Regeneration I for 100 seconds"
-                self.message_timer = 1.5
+            elif event.key == pygame.K_r:
+                self.eat_apple()
             elif pygame.K_1 <= event.key <= pygame.K_9:
                 self.player.selected_slot = event.key - pygame.K_1
                 self.player.selected = self.player.hotbar[self.player.selected_slot] or None
         elif event.type == pygame.MOUSEBUTTONDOWN:
-            mx, my = event.pos
+            mx, my = map(int, self.screen_to_canvas(event.pos))
             if self.inventory_open:
                 self.mining_blocked_until_release = event.button == 1
                 self.handle_inventory_click((mx, my))
@@ -2757,7 +2915,12 @@ class Game:
                     self.mining_blocked_until_release = True
                     self.world.spawn = [tx, ty]
                     self.reset_mining()
-                    self.message = "Spawn point set at this bed"
+                    if NIGHT_START <= self.world_tick % DAY_CYCLE_LENGTH:
+                        self.world_tick = DAY_CYCLE_LENGTH - 8
+                        self.world.day_time = self.world_tick
+                        self.message = "You sleep until sunrise"
+                    else:
+                        self.message = "Spawn point set at this bed"
                     self.message_timer = 2
                 elif event.button == 1 and any(
                     mob.rect().inflate(34, 30).collidepoint(world_mouse)
@@ -2779,8 +2942,10 @@ class Game:
             dt = min(self.clock.tick(60) / 1000, 0.05)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
-                    pygame.quit()
-                    return
+                    self.exit_return_state = (
+                        "paused" if self.state in ("playing", "paused") else "menu")
+                    self.state = "confirm_exit"
+                    self.setup_buttons()
                 if event.type == pygame.KEYDOWN and self.state == "create":
                     self.handle_create_key(event)
                 elif event.type == pygame.KEYDOWN and self.state == "edit_world":
@@ -2793,11 +2958,22 @@ class Game:
                         self.save_world_edits()
                     elif event.unicode.isprintable() and len(self.edit_name) < 24:
                         self.edit_name += event.unicode
+                elif event.type == pygame.KEYDOWN and self.state == "settings":
+                    if event.key == pygame.K_ESCAPE:
+                        self.state = self.settings_return_state
+                        self.setup_buttons()
+                elif event.type == pygame.KEYDOWN and self.state == "confirm_exit":
+                    if event.key == pygame.K_ESCAPE:
+                        self.state = self.exit_return_state
+                        self.setup_buttons()
+                    elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                        self.handle_click((375, 339))
                 elif event.type == pygame.KEYDOWN and self.state == "playing":
                     self.handle_playing_event(event)
                 elif event.type == pygame.KEYDOWN and self.state == "paused":
                     if event.key in (pygame.K_ESCAPE, pygame.K_RETURN):
                         self.state = "playing"
+                        self.setup_buttons()
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     if self.state == "playing":
                         self.handle_playing_event(event)
@@ -2879,6 +3055,7 @@ class Game:
                 target_camera_y = self.player.y - HEIGHT * 0.58
                 self.camera_y += (target_camera_y - self.camera_y) * min(1, dt * 6)
                 self.camera_y = clamp(self.camera_y, 0, WORLD_H * TILE - HEIGHT)
+                self.refresh_hotbar()
                 self.draw_world()
 
                 if self.player.health <= 0:
@@ -2894,6 +3071,10 @@ class Game:
                     self.draw_edit_world()
                 elif self.state == "confirm_delete":
                     self.draw_confirm_delete()
+                elif self.state == "settings":
+                    self.draw_settings()
+                elif self.state == "confirm_exit":
+                    self.draw_confirm_exit()
                 elif self.state == "paused":
                     self.draw_pause()
 
