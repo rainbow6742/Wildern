@@ -157,13 +157,11 @@ def night_strength_at(day_time):
 
 class PixelFont:
     def __init__(self, size, bold=False):
-        self.font = pygame.font.Font(None, max(1, size // 2))
+        self.font = pygame.font.Font(None, size)
         self.font.set_bold(bold)
 
     def render(self, text, antialias, color, background=None):
-        surface = self.font.render(text, False, color, background)
-        return pygame.transform.scale(surface, (surface.get_width() * 2,
-                                                surface.get_height() * 2))
+        return self.font.render(text, False, color, background)
 
 
 class Button:
@@ -2172,12 +2170,15 @@ class Game:
             self.draw_inventory()
         scene = self.screen
         self.screen = display
-        self.screen.fill((18, 27, 35))
         zoom = self.zoom_levels[self.zoom_index]
-        scaled_size = (max(1, int(WIDTH * zoom)), max(1, int(HEIGHT * zoom)))
-        scaled = pygame.transform.scale(scene, scaled_size)
-        self.screen.blit(scaled, ((WIDTH - scaled_size[0]) // 2,
-                                  (HEIGHT - scaled_size[1]) // 2))
+        if zoom == 1:
+            self.screen.blit(scene, (0, 0))
+        else:
+            self.screen.fill((18, 27, 35))
+            scaled_size = (max(1, int(WIDTH * zoom)), max(1, int(HEIGHT * zoom)))
+            scaled = pygame.transform.scale(scene, scaled_size)
+            self.screen.blit(scaled, ((WIDTH - scaled_size[0]) // 2,
+                                      (HEIGHT - scaled_size[1]) // 2))
 
     def draw_mob_health_bar(self, mob):
         if mob.health >= mob.max_health:
