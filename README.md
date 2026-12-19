@@ -32,8 +32,8 @@ cd /root/wildern
 - Move: A/D or arrow keys
 - Jump: W, Up arrow, or Space
 - Look left/right: Q/E; hold Shift with Q or E to recenter
-- Mine: hold the left mouse button; blocks crack and shed particles as they break
-  (when blocked, it mines the closest obstruction first)
+- Mine: hold the left mouse button to mine within five blocks; walls are mined
+  first, so you cannot mine through them
 - Place: right mouse button
 - Hold F to keep attacking; click a nearby mob to strike it
 - Open inventory and hand-crafting: I
@@ -59,17 +59,21 @@ on hover, not over the icons.
 You can break stone and ore blocks by hand, but need the right pickaxe to get
 their drops: wood for stone/deepslate, stone for coal, copper, and iron, and
 iron for diamond. Leaves break instantly, and wood takes longer than dirt.
+Unsupported leaves decay one at a time after 45 seconds without nearby wood.
+Unsupported sand falls but stops above water and lava instead of replacing them.
 Higher-tier pickaxes speed up all breakable blocks; harder blocks take longer.
 The inventory has dedicated icon-only slots with item names
 shown on selection or hover. Combat includes a visible swing animation.
 Torches, tools, armor, and beds are craftable at a workbench. The world has no
 horizontal border and generates new sections as you explore in either
-direction. Falls of 12 blocks
+direction, with gradual terrain at generated edges. Falls of 12 blocks
 or more cause damage; death returns you to your placed bed or original spawn.
 Clouds are blocky, and the natural cave backdrop starts five blocks below the
 surface. Breaking dirt or grass leaves a dirt background; breaking stone or ore
 reveals a cave background. Lakes are at least four blocks deep, and river
 channels are carved into the terrain with sandy banks.
+River and lake edges have a low, climbable shore; jumping in water or lava near
+land can lift you about 1.5 blocks to help you get out.
 Water visibly animates, falls into open spaces, and spreads a limited distance
 when blocked, so it cannot flood the whole world; it does not push the player, and landing
 in water cancels fall damage. Underground lava also flows and can be swum

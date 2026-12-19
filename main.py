@@ -81,6 +81,12 @@ WATER_UPDATE_INTERVAL = 0.18
 LAVA_UPDATE_INTERVAL = 0.36
 MAX_LAVA_FALL = 14
 MAX_LAVA_SPREAD = 3
+SAND_UPDATE_INTERVAL = 0.12
+LEAF_SUPPORT_RADIUS = 4
+LEAF_DECAY_SECONDS = 45.0
+LEAF_DECAY_STAGGER = 0.2
+SHORE_WATER_JUMP_SPEED = 205
+SHORE_LAVA_JUMP_SPEED = 145
 LAVA_GENERATION_VERSION = 2
 CAVE_BACKGROUND_DEPTH = 5
 NATURAL_REGEN_RATE = 1.0
@@ -170,6 +176,7 @@ class World:
         self.backgrounds = {}
         self.water_flow = {}
         self.lava_flow = {}
+        self.leaf_decay = {}
         self.day_time = 0.0
         self.spawn = None
         self.default_spawn = None
@@ -181,6 +188,7 @@ class World:
         self.backgrounds = {}
         self.water_flow = {}
         self.lava_flow = {}
+        self.leaf_decay = {}
         rng = random.Random(self.seed)
         surface = []
         h = 25
@@ -188,6 +196,8 @@ class World:
             h += rng.choice([-1, 0, 0, 0, 1])
             h += round(math.sin(x / 19) * 0.28 + math.sin(x / 53) * 0.2)
             h = clamp(h, 18, 33)
+            if surface:
+                h = clamp(h, surface[-1] - 1, surface[-1] + 1)
             surface.append(h)
 
         for x, top in enumerate(surface):
@@ -204,25 +214,33 @@ class World:
 
         terrain_surface = surface.copy()
         self.surface = surface
-        self._generate_water(surface, rng)
-        self._generate_caves(terrain_surface, rng)
+        shore_ground_surface = self._generate_water(surface)
+        self._generate_caves(terrain_surface)
         self._generate_lava(terrain_surface, rng)
         self._generate_ores(terrain_surface, rng)
         self._generate_trees(terrain_surface, rng)
+        self._flatten_water_shores(shore_ground_surface)
         for x in range(self.width):
             self.tiles[x][WORLD_H - 1] = "bedrock"
 
-    def _generate_water(self, surface, rng):
+    def _generate_water(self, surface):
         ground_surface = surface.copy()
         zones = []
-        for center in range(55, self.width - 35, 95):
-            center += rng.randint(-18, 18)
-            half_width = rng.randint(5, 10)
-            left = max(1, center - half_width)
-            right = min(self.width - 1, center + half_width + 1)
-            heights = sorted(surface[left:right])
-            waterline = min(WORLD_H - 8, heights[int((len(heights) - 1) * 0.68)] + 2)
-            zones.append((center, half_width, left, right, waterline))
+        for segment in range((self.width + 299) // 300):
+            for slot, offset in enumerate((50, 150, 250)):
+                zone_rng = random.Random(self.seed + 730201 + segment * 3 + slot)
+                center = segment * 300 + offset + zone_rng.randint(-18, 18)
+                half_width = zone_rng.randint(5, 10)
+                if center - half_width >= self.width - 1:
+                    continue
+                left = max(1, center - half_width)
+                right = min(self.width - 1, center + half_width + 1)
+                heights = sorted(surface[left:right])
+                waterline = min(
+                    WORLD_H - 8,
+                    heights[int((len(heights) - 1) * 0.68)] + 2,
+                )
+                zones.append((center, half_width, left, right, waterline))
 
         for center, half_width, left, right, waterline in zones:
             for x in range(left, right):
@@ -237,34 +255,30 @@ class World:
                 if floor > waterline:
                     surface[x] = waterline - 1
 
-        river_count = max(1, self.width // 360)
-        for river_index in range(river_count):
-            segment = self.width // river_count
-            start = max(8, river_index * segment + rng.randint(8, max(9, segment // 3)))
-            length = min(rng.randint(55, 90), self.width - start - 4)
+        for segment in range((self.width + 599) // 600):
+            river_rng = random.Random(self.seed + 880013 + segment * 104729)
+            start = segment * 600 + 80 + river_rng.randint(0, 80)
+            length = min(river_rng.randint(55, 90), self.width - start - 4)
             if length < 20:
                 continue
             river_y = surface[start] + 1
             for x in range(start, start + length):
                 river_y += clamp(surface[x] + 1 - river_y, -1, 1)
                 river_y = clamp(river_y, 20, WORLD_H - 8)
-                for offset in range(-2, 3):
+                for offset in range(-1, 2):
                     tx = x + offset
                     if not 0 < tx < self.width:
                         continue
-                    depth = 2 if abs(offset) < 2 else 1
-                    floor = max(surface[tx] + 1, river_y + depth)
+                    floor = max(surface[tx] + 1, river_y + 2)
                     for y in range(min(surface[tx], river_y), floor):
                         self.tiles[tx][y] = None
-                    if abs(offset) < 2:
-                        for y in range(river_y, min(floor, WORLD_H - 1)):
-                            self.tiles[tx][y] = "water"
-                        if floor > river_y:
-                            surface[tx] = river_y - 1
-                    elif abs(offset) == 2:
-                        self.tiles[tx][river_y] = "sand"
+                    for y in range(river_y, min(floor, WORLD_H - 1)):
+                        self.tiles[tx][y] = "water"
+                    if floor > river_y:
+                        surface[tx] = river_y - 1
 
         self._generate_sandy_banks(ground_surface)
+        return ground_surface
 
     def _generate_sandy_banks(self, ground_surface):
         water_columns = {}
@@ -291,21 +305,62 @@ class World:
                         self.tiles[bank_x][ground_y] = "sand"
                         break
 
-    def _generate_caves(self, surface, rng):
-        for _ in range(self.width // 6):
-            x = rng.randrange(2, self.width - 2)
-            y = rng.randrange(30, WORLD_H - 7)
-            steps = rng.randrange(12, 45)
-            for _ in range(steps):
-                radius = rng.choice((1, 1, 2))
-                for ox in range(-radius, radius + 1):
-                    for oy in range(-radius, radius + 1):
-                        tx, ty = x + ox, y + oy
-                        if (0 <= tx < self.width and surface[tx] + 6 < ty < WORLD_H - 2
-                                and ox * ox + oy * oy <= radius * radius + 1):
-                            self.tiles[tx][ty] = None
-                x = clamp(x + rng.choice((-1, 0, 1)), 1, self.width - 2)
-                y = clamp(y + rng.choice((-1, 0, 1)), 29, WORLD_H - 3)
+    def _flatten_water_shores(self, ground_surface):
+        water_tops = {
+            x: next((y for y, tile in enumerate(column) if tile in WATER_TILES), None)
+            for x, column in enumerate(self.tiles)
+        }
+        bank_heights = {}
+        for x, water_top in water_tops.items():
+            if water_top is None:
+                continue
+            for bank_x in (x - 1, x + 1):
+                if 0 <= bank_x < self.width and water_tops[bank_x] is None:
+                    bank_heights[bank_x] = max(
+                        bank_heights.get(bank_x, 0), water_top - 1)
+
+        for x, target_y in bank_heights.items():
+            ground_y = ground_surface[x]
+            if not 0 <= ground_y < WORLD_H - 1 or target_y >= WORLD_H - 1:
+                continue
+            clear_start = max(0, min(ground_y, target_y) - 8)
+            for y in range(clear_start, target_y):
+                tile = self.get(x, y)
+                if tile in SOLID_TILES or tile == "leaf":
+                    if ground_y < target_y or tile in ("wood", "leaf"):
+                        self.set(x, y, None)
+            support_y = next(
+                (y for y in range(target_y + 1, WORLD_H)
+                 if self.get(x, y) in SOLID_TILES),
+                WORLD_H - 1,
+            )
+            for y in range(target_y, support_y):
+                self.set(x, y, "sand" if y == target_y else "dirt")
+            self.set(x, target_y, "sand")
+            self.surface[x] = target_y
+
+    def _generate_caves(self, surface):
+        for segment in range((self.width + 299) // 300):
+            start = segment * 300
+            end = min(self.width, start + 300)
+            if end - start < 5:
+                continue
+            rng = random.Random(self.seed + 510019 + segment * 104729)
+            for _ in range((end - start) // 6):
+                x = rng.randrange(start + 2, end - 2)
+                y = rng.randrange(30, WORLD_H - 7)
+                steps = rng.randrange(12, 45)
+                for _ in range(steps):
+                    radius = rng.choice((1, 1, 2))
+                    for ox in range(-radius, radius + 1):
+                        for oy in range(-radius, radius + 1):
+                            tx, ty = x + ox, y + oy
+                            if (0 <= tx < self.width
+                                    and surface[tx] + 6 < ty < WORLD_H - 2
+                                    and ox * ox + oy * oy <= radius * radius + 1):
+                                self.tiles[tx][ty] = None
+                    x = max(1, x + rng.choice((-1, 0, 1)))
+                    y = clamp(y + rng.choice((-1, 0, 1)), 29, WORLD_H - 3)
 
     def _generate_lava(self, surface, rng):
         for _ in range(max(4, self.width // 45)):
@@ -411,11 +466,72 @@ class World:
 
     def set(self, tx, ty, tile):
         if 0 <= tx < self.width and 0 <= ty < WORLD_H:
+            previous = self.tiles[tx][ty]
             self.tiles[tx][ty] = tile
+            if previous == "leaf" and tile != "leaf":
+                self.leaf_decay.pop((tx, ty), None)
+            if previous == "wood" and tile != "wood":
+                self._schedule_unsupported_leaves(tx, ty)
             if tile != "flowing_water":
                 self.water_flow.pop((tx, ty), None)
             if tile != "flowing_lava":
                 self.lava_flow.pop((tx, ty), None)
+
+    def _has_leaf_support(self, tx, ty):
+        for x in range(max(0, tx - LEAF_SUPPORT_RADIUS),
+                       min(self.width, tx + LEAF_SUPPORT_RADIUS + 1)):
+            for y in range(max(0, ty - LEAF_SUPPORT_RADIUS),
+                           min(WORLD_H, ty + LEAF_SUPPORT_RADIUS + 1)):
+                if self.get(x, y) == "wood":
+                    return True
+        return False
+
+    def _schedule_unsupported_leaves(self, tx, ty):
+        candidates = []
+        radius = LEAF_SUPPORT_RADIUS + 1
+        for x in range(max(0, tx - radius), min(self.width, tx + radius + 1)):
+            for y in range(max(0, ty - radius), min(WORLD_H, ty + radius + 1)):
+                if (self.get(x, y) == "leaf" and (x, y) not in self.leaf_decay
+                        and not self._has_leaf_support(x, y)):
+                    candidates.append((y, x))
+        for index, (y, x) in enumerate(sorted(candidates)):
+            self.leaf_decay[(x, y)] = LEAF_DECAY_SECONDS + index * LEAF_DECAY_STAGGER
+
+    def schedule_unsupported_leaves(self):
+        for (x, y) in list(self.leaf_decay):
+            if self.get(x, y) != "leaf" or self._has_leaf_support(x, y):
+                self.leaf_decay.pop((x, y), None)
+        for x, column in enumerate(self.tiles):
+            for y, tile in enumerate(column):
+                if tile == "leaf" and not self._has_leaf_support(x, y):
+                    self.leaf_decay.setdefault((x, y), LEAF_DECAY_SECONDS)
+
+    def update_leaf_decay(self, dt):
+        expired = []
+        for (x, y), remaining in list(self.leaf_decay.items()):
+            if self.get(x, y) != "leaf" or self._has_leaf_support(x, y):
+                self.leaf_decay.pop((x, y), None)
+                continue
+            remaining = max(0.0, remaining - dt)
+            self.leaf_decay[(x, y)] = remaining
+            if remaining <= 0:
+                expired.append((remaining, y, x))
+        if expired:
+            _, y, x = min(expired)
+            self.set(x, y, None)
+
+    def update_sand(self):
+        sand_cells = [
+            (x, y)
+            for x in range(self.width)
+            for y in range(WORLD_H - 1)
+            if self.get(x, y) == "sand"
+        ]
+        for x, y in sorted(sand_cells, key=lambda cell: cell[1], reverse=True):
+            below = self.get(x, y + 1)
+            if below is None or below in ("leaf", "torch"):
+                self.set(x, y, None)
+                self.set(x, y + 1, "sand")
 
     def _update_fluid(self, source_tile, flowing_tile, flow_map,
                       max_fall, max_spread):
@@ -460,12 +576,15 @@ class World:
         previous_backgrounds = self.backgrounds.copy()
         previous_water_flow = self.water_flow.copy()
         previous_lava_flow = self.lava_flow.copy()
+        previous_leaf_decay = self.leaf_decay.copy()
         self.generate(width)
         self.tiles[:previous_width] = previous_tiles
         self.surface[:previous_width] = previous_surface
         self.backgrounds.update(previous_backgrounds)
         self.water_flow.update(previous_water_flow)
         self.lava_flow.update(previous_lava_flow)
+        self.leaf_decay.update(previous_leaf_decay)
+        self._blend_surface_seam(previous_width)
 
     def extend_left(self, columns):
         if columns <= 0:
@@ -486,10 +605,48 @@ class World:
         self.lava_flow = segment.lava_flow | {
             (x + columns, y): flow for (x, y), flow in self.lava_flow.items()
         }
+        self.leaf_decay = segment.leaf_decay | {
+            (x + columns, y): remaining
+            for (x, y), remaining in self.leaf_decay.items()
+        }
         self.width += columns
+        self._blend_surface_seam(columns, generated_left=True)
         for spawn in (self.spawn, self.default_spawn):
             if spawn:
                 spawn[0] += columns
+
+    def _blend_surface_seam(self, boundary, generated_left=False):
+        blend = 20
+        if generated_left:
+            start = max(0, boundary - blend)
+            end = boundary
+            start_y = self.surface[start]
+            end_y = self.surface[end]
+            span = max(1, end - start)
+            columns = range(start, end)
+        else:
+            start = boundary - 1
+            end = min(self.width - 1, boundary + blend)
+            start_y = self.surface[start]
+            end_y = self.surface[end]
+            span = max(1, end - start)
+            columns = range(boundary, end + 1)
+
+        for x in columns:
+            fraction = (x - start) / span
+            target_y = round(start_y + (end_y - start_y) * fraction)
+            current_y = self.surface[x]
+            if target_y < current_y:
+                for y in range(target_y, current_y):
+                    self.set(x, y, "grass" if y == target_y else "dirt")
+            elif target_y > current_y:
+                for y in range(max(0, current_y - 8), current_y):
+                    if self.get(x, y) == "wood":
+                        self.set(x, y, None)
+                for y in range(current_y, target_y):
+                    self.set(x, y, None)
+                self.set(x, target_y, "grass")
+            self.surface[x] = target_y
 
     def save(self, player=None):
         SAVE_DIR.mkdir(parents=True, exist_ok=True)
@@ -516,6 +673,10 @@ class World:
             "lava_flow": [
                 [x, y, fall, spread]
                 for (x, y), (fall, spread) in self.lava_flow.items()
+            ],
+            "leaf_decay": [
+                [x, y, remaining]
+                for (x, y), remaining in self.leaf_decay.items()
             ],
             "lava_generation_version": LAVA_GENERATION_VERSION,
             "day_time": self.day_time,
@@ -602,6 +763,18 @@ class World:
                             clamp(fall, 0, max_fall),
                             clamp(spread, 0, max_spread),
                         )
+        world.leaf_decay = {}
+        for values in data.get("leaf_decay", []):
+            if (isinstance(values, list) and len(values) == 3
+                    and isinstance(values[0], int) and isinstance(values[1], int)
+                    and isinstance(values[2], (int, float))
+                    and not isinstance(values[2], bool)
+                    and math.isfinite(values[2])):
+                x, y, remaining = values
+                if (0 <= x < world.width and 0 <= y < WORLD_H
+                        and world.get(x, y) == "leaf"):
+                    world.leaf_decay[(x, y)] = max(0.0, min(120.0, remaining))
+        world.schedule_unsupported_leaves()
         world.day_time = max(0.0, data.get("day_time", 0.0))
         world.spawn = data.get("spawn")
         world.default_spawn = data.get("default_spawn")
@@ -827,6 +1000,26 @@ class Player:
             for ty in range(top, bottom)
         )
 
+    def near_fluid_shore(self, world):
+        rect = self.rect()
+        start_x = max(0, (rect.left - TILE) // TILE)
+        end_x = min(world.width, (rect.right + TILE) // TILE + 1)
+        start_y = max(0, (rect.bottom - int(1.5 * TILE)) // TILE)
+        end_y = min(WORLD_H, (rect.bottom + TILE) // TILE + 1)
+        for tx in range(start_x, end_x):
+            block_left = tx * TILE
+            horizontal_gap = max(block_left - rect.right,
+                                 rect.left - (block_left + TILE), 0)
+            if horizontal_gap > TILE:
+                continue
+            for ty in range(start_y, end_y):
+                if world.get(tx, ty) not in SOLID_TILES:
+                    continue
+                vertical_gap = ty * TILE - rect.bottom
+                if -1.5 * TILE <= vertical_gap <= TILE:
+                    return True
+        return False
+
     def update(self, world, keys, dt, world_name):
         left = keys[pygame.K_a] or keys[pygame.K_LEFT]
         right = keys[pygame.K_d] or keys[pygame.K_RIGHT]
@@ -836,9 +1029,12 @@ class Player:
         self.vx = move * 210 * self.character["speed"]
         swimming = self.in_water(world) or self.in_lava(world)
         in_lava = self.in_lava(world)
+        shore_jump = swimming and self.near_fluid_shore(world)
         if ((keys[pygame.K_w] or keys[pygame.K_UP] or keys[pygame.K_SPACE])
                 and (self.on_ground or swimming)):
-            self.vy = -240 if in_lava else -430
+            self.vy = (
+                    -SHORE_LAVA_JUMP_SPEED if in_lava else -SHORE_WATER_JUMP_SPEED
+            ) if shore_jump else (-240 if in_lava else -430)
 
         self.x += self.vx * dt
         if self.collides(world):
@@ -847,7 +1043,12 @@ class Player:
 
         self.vy = min(700, self.vy + (180 if in_lava else 350 if swimming else 1100) * dt)
         if swimming:
-            self.vy = max(self.vy, -65 if in_lava else -150)
+            swim_rise_limit = (
+                (-SHORE_LAVA_JUMP_SPEED if in_lava else -SHORE_WATER_JUMP_SPEED)
+                if shore_jump
+                else (-65 if in_lava else -150)
+            )
+            self.vy = max(self.vy, swim_rise_limit)
         next_y = self.y + self.vy * dt
         fell_into_water = self.in_water(world) or (
             self.vy > 0 and self.water_in_fall_path(world, next_y)
@@ -912,6 +1113,7 @@ class Game:
         self.world_tick = 0
         self.water_update_timer = 0
         self.lava_update_timer = 0
+        self.sand_update_timer = 0
         self.zombie_spawn_timer = 0
         self.aquatic_spawn_timer = 0
         self.larom_spawn_timer = 0
@@ -1045,6 +1247,7 @@ class Game:
         self.player = Player(self.world, CHARACTERS[self.character_index])
         self.water_update_timer = 0
         self.lava_update_timer = 0
+        self.sand_update_timer = 0
         self.zombie_spawn_timer = 0
         self.aquatic_spawn_timer = 0
         self.larom_spawn_timer = 0
@@ -2238,8 +2441,14 @@ class Game:
                     self.message_timer = 1.5
                     return
                 tx, ty = target
-        distance = math.hypot(tx * TILE + 16 - self.player.x, ty * TILE + 16 - self.player.y)
-        if distance > 160:
+        if not place and not self.within_mining_reach(tx, ty):
+            self.message = "Too far away"
+            self.message_timer = 1.5
+            return
+        if place and math.hypot(
+                tx * TILE + TILE / 2 - self.player.x,
+                ty * TILE + TILE / 2 - (self.player.y + self.player.h / 2),
+        ) > 5 * TILE:
             self.message = "Too far away"
             self.message_timer = 1.5
             return
@@ -2289,6 +2498,13 @@ class Game:
                     self.player.inventory["apple"] += 1
                     self.assign_hotbar("apple")
 
+    def within_mining_reach(self, tx, ty):
+        center_x = tx * TILE + TILE / 2
+        center_y = ty * TILE + TILE / 2
+        player_center_y = self.player.y + self.player.h / 2
+        return math.hypot(center_x - self.player.x,
+                          center_y - player_center_y) <= 5 * TILE
+
     def mining_time(self, tile):
         hardness = {
             "grass": 0.32, "dirt": 0.32, "sand": 0.24, "leaf": 0,
@@ -2323,9 +2539,7 @@ class Game:
             self.mining_blocked_until_release = True
             self.reset_mining()
             return
-        distance = math.hypot(tx * TILE + 16 - self.player.x,
-                              ty * TILE + 16 - self.player.y)
-        if distance > 160:
+        if not self.within_mining_reach(tx, ty):
             self.message = "Too far away"
             self.message_timer = 1.5
             self.reset_mining()
@@ -2601,6 +2815,7 @@ class Game:
                     self.player.update(self.world, keys, dt, self.world_name)
                 self.update_underwater(dt)
                 self.update_lava(dt)
+                self.world.update_leaf_decay(dt)
                 self.update_mining(dt)
                 self.update_mining_particles(dt)
                 self.player.attack_cooldown = max(0, self.player.attack_cooldown - dt)
@@ -2616,6 +2831,10 @@ class Game:
                 while self.lava_update_timer >= LAVA_UPDATE_INTERVAL:
                     self.world.update_lava()
                     self.lava_update_timer -= LAVA_UPDATE_INTERVAL
+                self.sand_update_timer += dt
+                while self.sand_update_timer >= SAND_UPDATE_INTERVAL:
+                    self.world.update_sand()
+                    self.sand_update_timer -= SAND_UPDATE_INTERVAL
                 self.world_tick += dt
                 self.world.day_time = self.world_tick % DAY_CYCLE_LENGTH
                 if not self.inventory_open:
