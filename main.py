@@ -125,6 +125,7 @@ RECIPES = (
     ("Diamond armor", "diamond_armor", {"diamond": 8}, 1),
     ("Bed", "bed", {"planks": 4, "leaf": 2}, 1),
 )
+HANDCRAFT_OUTPUTS = {"planks", "stick", "workbench"}
 
 CHARACTERS = [
     {"name": "Ranger", "color": (70, 145, 220), "speed": 1.08},
@@ -901,6 +902,7 @@ class Game:
         self.look_offset = 0
         self.camera_y = 0
         self.inventory_open = False
+        self.workbench_open = False
         self.inventory_message = ""
         self.slimes = []
         self.zombies = []
@@ -1090,6 +1092,7 @@ class Game:
                                          self.difficulty))
         self.state = "playing"
         self.inventory_open = False
+        self.workbench_open = False
         if not self.world.default_spawn:
             self.world.default_spawn = [
                 int(self.player.x // TILE),
@@ -2079,11 +2082,11 @@ class Game:
         title = self.font.render("YOUR PACK", True, (241, 220, 164))
         self.screen.blit(title, (100, 55))
         hint = self.small.render(
-            "Click armor to equip; click other items to set hotbar • I/Esc to close",
+            "Fixed item slots • hover for names • Enter near a workbench to craft",
                                  True, (210, 218, 207))
         self.screen.blit(hint, (100, 83))
 
-        self.screen.blit(self.small.render("INVENTORY", True, (219, 228, 213)), (100, 119))
+        self.screen.blit(self.small.render("ITEM SLOTS", True, (219, 228, 213)), (100, 119))
         slot_size, gap, columns = 55, 8, 6
         for index, item in enumerate(ITEMS):
             x = 100 + (index % columns) * (slot_size + gap)
@@ -2106,13 +2109,13 @@ class Game:
             label = self.small.render(self.inventory_message, True, (242, 235, 205))
             self.screen.blit(label, (100, 463))
         pygame.draw.line(self.screen, (112, 124, 112), (490, 116), (490, 475), 2)
-        self.screen.blit(self.small.render("CRAFTING", True, (219, 228, 213)), (515, 119))
-        has_workbench = self.player.inventory["workbench"] > 0
-        for index, (name, output, costs, amount) in enumerate(RECIPES):
-            rect = pygame.Rect(515, 145 + index * 28, 340, 26)
+        crafting_title = "WORKBENCH" if self.workbench_open else "HAND CRAFTING"
+        self.screen.blit(self.small.render(crafting_title, True, (219, 228, 213)),
+                         (515, 119))
+        for row, (index, (name, output, costs, amount)) in enumerate(
+                self.visible_recipes()):
+            rect = pygame.Rect(515, 145 + row * 28, 340, 26)
             can_make = all(self.player.inventory[item] >= count for item, count in costs.items())
-            if output not in ("planks", "stick", "workbench", "bed") and not has_workbench:
-                can_make = False
             color = (72, 111, 77) if can_make else (54, 61, 61)
             pygame.draw.rect(self.screen, color, rect, border_radius=6)
             pygame.draw.rect(self.screen, (121, 139, 119), rect, 1, border_radius=6)
@@ -2122,8 +2125,8 @@ class Game:
             self.screen.blit(text, (rect.x + 34, rect.y + 8))
             if rect.collidepoint(pygame.mouse.get_pos()):
                 self.draw_tooltip(f"{name}: {self.recipe_costs(costs)}", pygame.mouse.get_pos())
-        if not has_workbench:
-            note = self.small.render("Craft a workbench to unlock tool recipes.",
+        if not self.workbench_open:
+            note = self.small.render("Place a workbench, then press Enter.",
                                      True, (224, 206, 145))
             self.screen.blit(note, (515, 481))
 
@@ -2157,10 +2160,17 @@ class Game:
         pygame.draw.rect(self.screen, (207, 198, 155), rect.inflate(12, 8), 1, border_radius=4)
         self.screen.blit(label, rect)
 
+    def visible_recipes(self):
+        return [
+            (index, recipe)
+            for index, recipe in enumerate(RECIPES)
+            if self.workbench_open or recipe[1] in HANDCRAFT_OUTPUTS
+        ]
+
     def craft(self, recipe_index):
         name, output, costs, amount = RECIPES[recipe_index]
-        if output not in ("planks", "stick", "workbench", "bed") and not self.player.inventory["workbench"]:
-            self.message = "Craft a workbench first"
+        if output not in HANDCRAFT_OUTPUTS and not self.workbench_open:
+            self.message = "Use a placed workbench to craft this"
             self.message_timer = 2
             return
         if not all(self.player.inventory[item] >= count for item, count in costs.items()):
@@ -2175,6 +2185,35 @@ class Game:
         self.message = f"Crafted {name}"
         self.inventory_message = self.message
         self.message_timer = 2
+
+    def nearby_workbench(self):
+        center_x = int(self.player.x // TILE)
+        center_y = int((self.player.y + self.player.h / 2) // TILE)
+        workbenches = []
+        for tx in range(max(0, center_x - 3), min(self.world.width, center_x + 4)):
+            for ty in range(max(0, center_y - 3), min(WORLD_H, center_y + 4)):
+                if self.world.get(tx, ty) != "workbench":
+                    continue
+                distance = math.hypot(
+                    tx * TILE + TILE / 2 - self.player.x,
+                    ty * TILE + TILE / 2 - (self.player.y + self.player.h / 2),
+                )
+                if distance <= 3 * TILE and not self.blocking_tile_on_path(tx, ty):
+                    workbenches.append((distance, tx, ty))
+        return min(workbenches)[1:] if workbenches else None
+
+    def interact_with_workbench(self):
+        if self.workbench_open:
+            self.workbench_open = False
+            self.inventory_open = False
+            return
+        if not self.nearby_workbench():
+            self.message = "Place a workbench nearby to craft advanced items"
+            self.message_timer = 2
+            return
+        self.workbench_open = True
+        self.inventory_open = True
+        self.inventory_message = "Workbench open; press Enter to close"
 
     def assign_hotbar(self, item):
         if item not in self.player.hotbar:
@@ -2434,8 +2473,8 @@ class Game:
                     self.inventory_message = self.message
                     self.message_timer = 1.5
                 return
-        for index, (_, _, _, _) in enumerate(RECIPES):
-            rect = pygame.Rect(515, 145 + index * 28, 340, 26)
+        for row, (index, _) in enumerate(self.visible_recipes()):
+            rect = pygame.Rect(515, 145 + row * 28, 340, 26)
             if rect.collidepoint(pos):
                 self.craft(index)
                 return
@@ -2444,11 +2483,16 @@ class Game:
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 self.inventory_open = False
+                self.workbench_open = False
                 self.reset_mining()
                 self.state = "paused"
                 self.setup_buttons()
             elif event.key == pygame.K_i:
                 self.inventory_open = not self.inventory_open
+                if not self.inventory_open:
+                    self.workbench_open = False
+            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                self.interact_with_workbench()
             elif self.inventory_open:
                 return
             elif event.key == pygame.K_q:

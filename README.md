@@ -36,7 +36,8 @@ cd /root/wildern
   (when blocked, it mines the closest obstruction first)
 - Place: right mouse button
 - Hold F to keep attacking; click a nearby mob to strike it
-- Open inventory/crafting: I
+- Open inventory and hand-crafting: I
+- Place a workbench, stand nearby, then press Enter for workbench recipes; press Enter again to close
 - Pause / resume: Escape
 - Eat an apple: R
 - Choose hotbar slot: number keys 1-9 or click a slot
@@ -51,14 +52,17 @@ and stars at night, with four minutes each of day and night. Passive fish and
 squid can appear in water at any time, and can be attacked along with the
 hostile mobs. Slimes have 3-4 HP, zombies 4-5, fish and squid 2, and Laroms 5.
 Damaged mobs show a health bar; it is hidden while they are at full health.
-The inventory begins empty. Craft planks and a workbench from gathered wood.
+The inventory begins empty and has a fixed icon-only slot for every item.
+Craft planks, sticks, and a workbench by hand; place the workbench and press
+Enter nearby to reveal and use the advanced crafting recipes. Item names appear
+on hover, not over the icons.
 You can break stone and ore blocks by hand, but need the right pickaxe to get
 their drops: wood for stone/deepslate, stone for coal, copper, and iron, and
 iron for diamond. Leaves break instantly, and wood takes longer than dirt.
 Higher-tier pickaxes speed up all breakable blocks; harder blocks take longer.
 The inventory has dedicated icon-only slots with item names
 shown on selection or hover. Combat includes a visible swing animation.
-Torches and beds are craftable in the inventory screen. The world has no
+Torches, tools, armor, and beds are craftable at a workbench. The world has no
 horizontal border and generates new sections as you explore in either
 direction. Falls of 12 blocks
 or more cause damage; death returns you to your placed bed or original spawn.
