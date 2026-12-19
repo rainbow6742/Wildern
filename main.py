@@ -1303,7 +1303,6 @@ class Game:
         self.tiny = PixelFont(10)
         self.title_font = PixelFont(58, bold=True)
         self.state = "menu"
-                self.state = "menu"
         self.init_menu_world()
         self.settings_return_state = "menu"
         self.exit_return_state = "menu"
@@ -1362,6 +1361,7 @@ class Game:
         self.mining_tool = None
         self.mining_particles = []
         self.mining_blocked_until_release = False
+        self.init_menu_world()
 
     def setup_buttons(self):
         cx = WIDTH // 2
@@ -1979,19 +1979,123 @@ class Game:
     def init_menu_world(self):
         self.menu_world = World("MenuBg", difficulty="Normal", hunger=False)
         self.menu_slimes = []
+        self.menu_zombies = []
+        self.menu_spiders = []
+        self.menu_fish = []
+        self.menu_squids = []
+        self.menu_laroms = []
+
         rng = random.Random(self.menu_world.seed + 7)
         for _ in range(14):
             tx = rng.randrange(15, self.menu_world.width - 15)
-            ground_y = next(
-                (y for y in range(WORLD_H)
-                 if self.menu_world.get(tx, y) in ("grass", "sand")),
-                24,
-            )
+            ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in ("grass", "sand")), 24)
             self.menu_slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22, "Normal"))
+
+        for _ in range(8):
+            tx = rng.randrange(15, self.menu_world.width - 15)
+            ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in ("grass", "sand")), 24)
+            self.menu_zombies.append(Zombie(tx * TILE + 16, ground_y * TILE - 46))
+
+        for _ in range(6):
+            tx = rng.randrange(15, self.menu_world.width - 15)
+            ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in ("grass", "sand")), 24)
+            self.menu_spiders.append(Spider(tx * TILE + 16, ground_y * TILE - 20))
+
+        water_tiles = [(x, y) for x in range(10, self.menu_world.width - 10) for y in range(WORLD_H) if self.menu_world.get(x, y) in WATER_TILES]
+        if water_tiles:
+            for _ in range(12):
+                tx, ty = rng.choice(water_tiles)
+                self.menu_fish.append(FluidMob("fish", tx * TILE + 16, ty * TILE + 16))
+            for _ in range(6):
+                tx, ty = rng.choice(water_tiles)
+                self.menu_squids.append(FluidMob("squid", tx * TILE + 16, ty * TILE + 16))
+
+        lava_tiles = [(x, y) for x in range(10, self.menu_world.width - 10) for y in range(WORLD_H) if self.menu_world.get(x, y) in LAVA_TILES]
+        if lava_tiles:
+            for _ in range(6):
+                tx, ty = rng.choice(lava_tiles)
+                self.menu_laroms.append(FluidMob("larom", tx * TILE + 16, ty * TILE + 16))
+
         self.menu_cam_x = (self.menu_world.width * TILE) / 2 - WIDTH / 2
         self.menu_cam_dir = 1
 
     def draw_menu(self):
+        dt = 0.016
+        self.menu_cam_x += self.menu_cam_dir * 28 * dt
+        max_x = self.menu_world.width * TILE - WIDTH - 64
+        if self.menu_cam_x <= 64:
+            self.menu_cam_x = 64
+            self.menu_cam_dir = 1
+        elif self.menu_cam_x >= max_x:
+            self.menu_cam_x = max_x
+            self.menu_cam_dir = -1
+
+        if not getattr(self, "_menu_dummy", None):
+            self._menu_dummy = Player(self.menu_world, CHARACTERS[0])
+        self._menu_dummy.x = -9999
+        self._menu_dummy.y = -9999
+
+        for slime in self.menu_slimes:
+            if slime.on_ground:
+                slime.jump_timer -= dt
+                if slime.jump_timer <= 0:
+                    slime.vx = random.choice((-1, 1)) * 90
+                    slime.vy = -340
+                    slime.jump_timer = random.uniform(0.7, 1.5)
+                    slime.on_ground = False
+            move_ground_mob(slime, self.menu_world, dt)
+
+        for mob in self.menu_zombies + self.menu_spiders:
+            if mob.on_ground:
+                mob.jump_timer -= dt
+                if mob.jump_timer <= 0:
+                    mob.vx = random.choice((-1, 1)) * (58 if isinstance(mob, Zombie) else 76)
+                    if hasattr(mob, "direction"):
+                        mob.direction = 1 if mob.vx > 0 else -1
+                    mob.vy = -300 if isinstance(mob, Zombie) else -340
+                    mob.jump_timer = random.uniform(1.0, 2.2)
+                    mob.on_ground = False
+            move_ground_mob(mob, self.menu_world, dt)
+
+        for mob in self.menu_fish + self.menu_squids + self.menu_laroms:
+            mob.update(self.menu_world, self._menu_dummy, dt)
+
+        real_state = (self.world, self.player, self.slimes, self.zombies, self.spiders,
+                      self.fish, self.squids, self.laroms, self.inventory_open,
+                      self.camera_x, self.camera_y)
+
+        cam_tx = clamp(int((self.menu_cam_x + WIDTH // 2) // TILE), 0, self.menu_world.width - 1)
+        target_y = clamp(self.menu_world.surface[cam_tx] * TILE - HEIGHT * 0.62, 0, WORLD_H * TILE - HEIGHT)
+        self.camera_x = self.menu_cam_x
+        self.camera_y += (target_y - self.camera_y) * 0.06
+
+        self.world = self.menu_world
+        self.player = self._menu_dummy
+        self.slimes = self.menu_slimes
+        self.zombies = self.menu_zombies
+        self.spiders = self.menu_spiders
+        self.fish = self.menu_fish
+        self.squids = self.menu_squids
+        self.laroms = self.menu_laroms
+        self.inventory_open = False
+        self.draw_world()
+
+        (self.world, self.player, self.slimes, self.zombies, self.spiders,
+         self.fish, self.squids, self.laroms, self.inventory_open,
+         self.camera_x, self.camera_y) = real_state
+
+        pygame.draw.rect(self.screen, (25, 38, 42), (WIDTH // 2 - 235, 45, 470, 450),
+                         border_radius=18)
+        pygame.draw.rect(self.screen, (145, 178, 132), (WIDTH // 2 - 235, 45, 470, 450),
+                         3, border_radius=18)
+        title = self.title_font.render("WILDERN", True, (232, 210, 145))
+        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 125)))
+        subtitle = self.small.render("GATHER • BUILD • EXPLORE", True,
+                                     (205, 222, 209), letter_spacing=4)
+        self.screen.blit(subtitle, subtitle.get_rect(center=(WIDTH // 2, 170)))
+        for button in self.buttons:
+            button.draw(self.screen, self.font)
+
         dt = 0.016
         self.menu_cam_x += self.menu_cam_dir * 28 * dt
         max_x = self.menu_world.width * TILE - WIDTH - 64
