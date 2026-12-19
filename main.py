@@ -1303,6 +1303,8 @@ class Game:
         self.tiny = PixelFont(10)
         self.title_font = PixelFont(58, bold=True)
         self.state = "menu"
+                self.state = "menu"
+        self.init_menu_world()
         self.settings_return_state = "menu"
         self.exit_return_state = "menu"
         self.view_mode = "normal"
@@ -1970,21 +1972,70 @@ class Game:
             self.message = f"Saved settings for {name}"
             self.message_timer = 3
         except (OSError, json.JSONDecodeError) as exc:
-            self.message = f"Could not save world settings: {exc}"
+                      self.message = f"Could not save world settings: {exc}"
             self.message_timer = 5
         self.setup_buttons()
 
+    def init_menu_world(self):
+        self.menu_world = World("MenuBg", difficulty="Normal", hunger=False)
+        self.menu_slimes = []
+        rng = random.Random(self.menu_world.seed + 7)
+        for _ in range(14):
+            tx = rng.randrange(15, self.menu_world.width - 15)
+            ground_y = next(
+                (y for y in range(WORLD_H)
+                 if self.menu_world.get(tx, y) in ("grass", "sand")),
+                24,
+            )
+            self.menu_slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22, "Normal"))
+        self.menu_cam_x = (self.menu_world.width * TILE) / 2 - WIDTH / 2
+        self.menu_cam_dir = 1
+
     def draw_menu(self):
-        self.screen.fill((30, 47, 57))
-        for i in range(0, WIDTH, TILE):
-            pygame.draw.rect(self.screen, (36 + (i // TILE % 2) * 5, 65, 66),
-                             (i, HEIGHT - 105, TILE, 105))
-        pygame.draw.rect(self.screen, (82, 143, 55), (0, HEIGHT - 112, WIDTH, 18))
-        pygame.draw.rect(self.screen, (125, 83, 48), (0, HEIGHT - 94, WIDTH, 94))
-        for x in range(38, WIDTH, 118):
-            pygame.draw.line(self.screen, (48, 113, 48), (x, HEIGHT - 111), (x, HEIGHT - 128), 3)
-            pygame.draw.circle(self.screen, (54, 125, 53), (x, HEIGHT - 140), 27)
-            pygame.draw.circle(self.screen, (71, 146, 63), (x - 10, HEIGHT - 148), 12)
+        dt = 0.016
+        self.menu_cam_x += self.menu_cam_dir * 28 * dt
+        max_x = self.menu_world.width * TILE - WIDTH - 64
+        if self.menu_cam_x <= 64:
+            self.menu_cam_x = 64
+            self.menu_cam_dir = 1
+        elif self.menu_cam_x >= max_x:
+            self.menu_cam_x = max_x
+            self.menu_cam_dir = -1
+
+        for slime in self.menu_slimes:
+            if slime.on_ground:
+                slime.jump_timer -= dt
+                if slime.jump_timer <= 0:
+                    slime.vx = random.choice((-1, 1)) * 90
+                    slime.vy = -340
+                    slime.jump_timer = random.uniform(0.7, 1.5)
+                    slime.on_ground = False
+            move_ground_mob(slime, self.menu_world, dt)
+
+        real_world, real_player = self.world, self.player
+        real_slimes, real_inv = self.slimes, self.inventory_open
+        real_cam_x, real_cam_y = self.camera_x, self.camera_y
+
+        cam_tx = clamp(int((self.menu_cam_x + WIDTH // 2) // TILE), 0, self.menu_world.width - 1)
+        target_y = clamp(self.menu_world.surface[cam_tx] * TILE - HEIGHT * 0.62, 0, WORLD_H * TILE - HEIGHT)
+        self.camera_x = self.menu_cam_x
+        self.camera_y += (target_y - self.camera_y) * 0.06
+
+        if not getattr(self, "_menu_dummy", None):
+            self._menu_dummy = Player(self.menu_world, CHARACTERS[0])
+        self._menu_dummy.x = -9999
+        self._menu_dummy.y = -9999
+
+        self.world = self.menu_world
+        self.player = self._menu_dummy
+        self.slimes = self.menu_slimes
+        self.inventory_open = False
+        self.draw_world()
+
+        self.world, self.player = real_world, real_player
+        self.slimes, self.inventory_open = real_slimes, real_inv
+        self.camera_x, self.camera_y = real_cam_x, real_cam_y
+
         pygame.draw.rect(self.screen, (25, 38, 42), (WIDTH // 2 - 235, 45, 470, 450),
                          border_radius=18)
         pygame.draw.rect(self.screen, (145, 178, 132), (WIDTH // 2 - 235, 45, 470, 450),
