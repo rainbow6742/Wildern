@@ -1329,9 +1329,9 @@ class Game:
                 Button((450, 245, 170, 44),
                        f"Keep: {'On' if self.keep_inventory else 'Off'}",
                        "toggle_keep_inventory", self.keep_inventory),
-                Button((650, 155, 220, 44), "Character: Ranger", "char0", self.character_index == 0),
-                Button((650, 205, 220, 44), "Character: Explorer", "char1", self.character_index == 1),
-                Button((650, 255, 220, 44), "Character: Gardener", "char2", self.character_index == 2),
+                Button((650, 155, 220, 44), "Ranger", "char0", self.character_index == 0),
+                Button((650, 205, 220, 44), "Explorer", "char1", self.character_index == 1),
+                Button((650, 255, 220, 44), "Gardener", "char2", self.character_index == 2),
                 Button((cx - 190, 420, 180, 52), "Create", "start"),
                 Button((cx + 10, 420, 180, 52), "Back", "back"),
             ]
@@ -1948,7 +1948,7 @@ class Game:
         seed_label = self.font.render(self.world_seed_text or "Random", True, (245, 247, 240))
         self.screen.blit(seed_label, (105, 352))
         for button in self.buttons:
-            button.draw(self.screen, self.small)
+            button.draw(self.screen, self.font)
 
         mouse_x, mouse_y = pygame.mouse.get_pos()
         preview = pygame.Rect(650, 315, 220, 70)
@@ -1997,7 +1997,7 @@ class Game:
                 True, (215, 225, 214))
             self.screen.blit(page_label, page_label.get_rect(center=(WIDTH // 2, 102)))
         for button in self.buttons:
-            button.draw(self.screen, self.small)
+            button.draw(self.screen, self.font)
         if len(paths) > 6:
             self.screen.blit(self.small.render(f"{len(paths)} saved worlds",
                                                True, (205, 215, 207)), (WIDTH - 160, 500))
@@ -2019,7 +2019,7 @@ class Game:
             "Changing these settings keeps the current terrain, items, and spawn point.",
             True, (206, 218, 207)), (105, 355))
         for button in self.buttons:
-            button.draw(self.screen, self.small)
+            button.draw(self.screen, self.font)
         if self.message_timer > 0:
             message = self.small.render(self.message, True, (255, 195, 175))
             self.screen.blit(message, message.get_rect(center=(WIDTH // 2, 475)))
@@ -2036,7 +2036,7 @@ class Game:
                                    True, (222, 224, 212))
         self.screen.blit(detail, detail.get_rect(center=(WIDTH // 2, 220)))
         for button in self.buttons:
-            button.draw(self.screen, self.small)
+            button.draw(self.screen, self.font)
         if self.message_timer > 0:
             error = self.small.render(self.message, True, (255, 195, 175))
             self.screen.blit(error, error.get_rect(center=(WIDTH // 2, 390)))
