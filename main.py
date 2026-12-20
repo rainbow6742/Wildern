@@ -1,4 +1,4 @@
-import json
+﻿import json
 import math
 import os
 import random
@@ -241,9 +241,9 @@ class PixelFont:
         "'": ("00100", "00100", "00010", "00000", "00000", "00000", "00000"),
         '"': ("01010", "01010", "00100", "00000", "00000", "00000", "00000"),
         "&": ("01100", "10010", "10100", "01000", "10101", "10010", "01101"),
-        "•": ("00000", "00000", "00100", "01110", "00100", "00000", "00000"),
-        "×": ("00000", "10001", "01010", "00100", "01010", "10001", "00000"),
-        "—": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
+        "â€¢": ("00000", "00000", "00100", "01110", "00100", "00000", "00000"),
+        "Ã—": ("00000", "10001", "01010", "00100", "01010", "10001", "00000"),
+        "â€”": ("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
         " ": ("00000", "00000", "00000", "00000", "00000", "00000", "00000"),
     }
 
@@ -1477,9 +1477,9 @@ class Game:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             seed = data.get("seed", "unknown")
-            return f"{data.get('name', path.stem)}  •  Seed {seed}"
+            return f"{data.get('name', path.stem)}  â€¢  Seed {seed}"
         except (OSError, json.JSONDecodeError):
-            return f"{path.stem}  •  unreadable save"
+            return f"{path.stem}  â€¢  unreadable save"
 
     def start_world(self, loaded=None):
         if loaded:
@@ -1679,7 +1679,7 @@ class Game:
                 self.zombie_spawn_timer = 0
                 if len(self.zombies) < 8:
                     rng = random.Random(self.world.seed + int(self.world_tick * 100))
-                    for _ in range(12):
+                    for _ in range(6):
                         tx = int(self.player.x // TILE) + rng.choice((-1, 1)) * rng.randrange(12, 24)
                         if not 2 <= tx < self.world.width - 2:
                             continue
@@ -1776,6 +1776,9 @@ class Game:
                     self.load_return_state = "menu"
                     self.state = "load"
                 elif action == "quit":
+                    if self.state == "menu":
+                        pygame.quit()
+                        sys.exit()
                     self.exit_return_state = self.state
                     self.state = "confirm_exit"
                 elif action == "exit_yes":
@@ -1986,33 +1989,33 @@ class Game:
         self.menu_laroms = []
 
         rng = random.Random(self.menu_world.seed + 7)
-        for _ in range(14):
+        for _ in range(3):
             tx = rng.randrange(15, self.menu_world.width - 15)
             ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in ("grass", "sand")), 24)
             self.menu_slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22, "Normal"))
 
-        for _ in range(8):
+        for _ in range(4):
             tx = rng.randrange(15, self.menu_world.width - 15)
             ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in ("grass", "sand")), 24)
-            self.menu_zombies.append(Zombie(tx * TILE + 16, ground_y * TILE - 46))
 
-        for _ in range(6):
+        for _ in range(3):
             tx = rng.randrange(15, self.menu_world.width - 15)
-            ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in ("grass", "sand")), 24)
-            self.menu_spiders.append(Spider(tx * TILE + 16, ground_y * TILE - 20))
+            cave_y = next((y for y in range(self.menu_world.surface[tx] + 7, WORLD_H - 2) if self.menu_world.get(tx, y) in SOLID_TILES and self.menu_world.get(tx, y - 1) is None), None)
+            if cave_y:
+                self.menu_spiders.append(Spider(tx * TILE + 16, cave_y * TILE - 20))
 
         water_tiles = [(x, y) for x in range(10, self.menu_world.width - 10) for y in range(WORLD_H) if self.menu_world.get(x, y) in WATER_TILES]
         if water_tiles:
-            for _ in range(12):
+            for _ in range(6):
                 tx, ty = rng.choice(water_tiles)
                 self.menu_fish.append(FluidMob("fish", tx * TILE + 16, ty * TILE + 16))
-            for _ in range(6):
+            for _ in range(3):
                 tx, ty = rng.choice(water_tiles)
                 self.menu_squids.append(FluidMob("squid", tx * TILE + 16, ty * TILE + 16))
 
         lava_tiles = [(x, y) for x in range(10, self.menu_world.width - 10) for y in range(WORLD_H) if self.menu_world.get(x, y) in LAVA_TILES]
         if lava_tiles:
-            for _ in range(6):
+            for _ in range(3):
                 tx, ty = rng.choice(lava_tiles)
                 self.menu_laroms.append(FluidMob("larom", tx * TILE + 16, ty * TILE + 16))
 
@@ -2064,10 +2067,8 @@ class Game:
                       self.fish, self.squids, self.laroms, self.inventory_open,
                       self.camera_x, self.camera_y)
 
-        cam_tx = clamp(int((self.menu_cam_x + WIDTH // 2) // TILE), 0, self.menu_world.width - 1)
-        target_y = clamp(self.menu_world.surface[cam_tx] * TILE - HEIGHT * 0.62, 0, WORLD_H * TILE - HEIGHT)
         self.camera_x = self.menu_cam_x
-        self.camera_y += (target_y - self.camera_y) * 0.06
+        vis = self.menu_world.surface[max(0, int(self.menu_cam_x // TILE)):min(self.menu_world.width, int((self.menu_cam_x + WIDTH) // TILE) + 1)]; self.camera_y = (sum(vis) / len(vis)) * TILE - (HEIGHT - 48)
 
         self.world = self.menu_world
         self.player = self._menu_dummy
@@ -2095,63 +2096,6 @@ class Game:
         self.screen.blit(subtitle, subtitle.get_rect(center=(WIDTH // 2, 170)))
         for button in self.buttons:
             button.draw(self.screen, self.font)
-
-        dt = 0.016
-        self.menu_cam_x += self.menu_cam_dir * 28 * dt
-        max_x = self.menu_world.width * TILE - WIDTH - 64
-        if self.menu_cam_x <= 64:
-            self.menu_cam_x = 64
-            self.menu_cam_dir = 1
-        elif self.menu_cam_x >= max_x:
-            self.menu_cam_x = max_x
-            self.menu_cam_dir = -1
-
-        for slime in self.menu_slimes:
-            if slime.on_ground:
-                slime.jump_timer -= dt
-                if slime.jump_timer <= 0:
-                    slime.vx = random.choice((-1, 1)) * 90
-                    slime.vy = -340
-                    slime.jump_timer = random.uniform(0.7, 1.5)
-                    slime.on_ground = False
-            move_ground_mob(slime, self.menu_world, dt)
-
-        real_world, real_player = self.world, self.player
-        real_slimes, real_inv = self.slimes, self.inventory_open
-        real_cam_x, real_cam_y = self.camera_x, self.camera_y
-
-        cam_tx = clamp(int((self.menu_cam_x + WIDTH // 2) // TILE), 0, self.menu_world.width - 1)
-        target_y = clamp(self.menu_world.surface[cam_tx] * TILE - HEIGHT * 0.62, 0, WORLD_H * TILE - HEIGHT)
-        self.camera_x = self.menu_cam_x
-        self.camera_y += (target_y - self.camera_y) * 0.06
-
-        if not getattr(self, "_menu_dummy", None):
-            self._menu_dummy = Player(self.menu_world, CHARACTERS[0])
-        self._menu_dummy.x = -9999
-        self._menu_dummy.y = -9999
-
-        self.world = self.menu_world
-        self.player = self._menu_dummy
-        self.slimes = self.menu_slimes
-        self.inventory_open = False
-        self.draw_world()
-
-        self.world, self.player = real_world, real_player
-        self.slimes, self.inventory_open = real_slimes, real_inv
-        self.camera_x, self.camera_y = real_cam_x, real_cam_y
-
-        pygame.draw.rect(self.screen, (25, 38, 42), (WIDTH // 2 - 235, 45, 470, 450),
-                         border_radius=18)
-        pygame.draw.rect(self.screen, (145, 178, 132), (WIDTH // 2 - 235, 45, 470, 450),
-                         3, border_radius=18)
-        title = self.title_font.render("WILDERN", True, (232, 210, 145))
-        self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 125)))
-        subtitle = self.small.render("GATHER • BUILD • EXPLORE", True,
-                                     (205, 222, 209), letter_spacing=4)
-        self.screen.blit(subtitle, subtitle.get_rect(center=(WIDTH // 2, 170)))
-        for button in self.buttons:
-            button.draw(self.screen, self.font)
-
     def draw_settings(self):
         self.screen.fill((30, 47, 57))
         pygame.draw.rect(self.screen, (25, 38, 42),
@@ -2173,6 +2117,7 @@ class Game:
             button.draw(self.screen, self.font)
 
     def draw_confirm_exit(self):
+        self.screen.fill((30, 47, 57))
         if self.exit_return_state == "paused" and self.world:
             self.draw_world()
             shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -2199,6 +2144,7 @@ class Game:
             button.draw(self.screen, self.font)
 
     def draw_create(self):
+        self.screen.fill((30, 47, 57))
         self.screen.fill((55, 82, 91))
         title = self.font.render("Create a new world", True, (245, 247, 240))
         self.screen.blit(title, (90, 42))
@@ -2263,18 +2209,19 @@ class Game:
             self.handle_click(event.pos)
 
     def draw_load(self):
+        self.screen.fill((30, 47, 57))
         self.screen.fill((55, 82, 91))
         title = self.font.render("Worlds", True, (245, 247, 240))
         self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 70)))
         paths = self.world_files()
         if not paths:
-            empty = self.small.render("No saved worlds yet — create one from the main menu.",
+            empty = self.small.render("No saved worlds yet â€” create one from the main menu.",
                                       True, (210, 218, 210))
             self.screen.blit(empty, empty.get_rect(center=(WIDTH // 2, 190)))
         else:
             page_count = max(1, (len(paths) + 5) // 6)
             page_label = self.small.render(
-                f"Page {self.load_page + 1} of {page_count}  •  Select a world, then Play, Edit, or Delete",
+                f"Page {self.load_page + 1} of {page_count}  â€¢  Select a world, then Play, Edit, or Delete",
                 True, (215, 225, 214))
             self.screen.blit(page_label, page_label.get_rect(center=(WIDTH // 2, 102)))
         for button in self.buttons:
@@ -2284,6 +2231,7 @@ class Game:
                                                True, (205, 215, 207)), (WIDTH - 160, 500))
 
     def draw_edit_world(self):
+        self.screen.fill((30, 47, 57))
         self.screen.fill((55, 82, 91))
         title = self.font.render("Edit world settings", True, (245, 247, 240))
         self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 70)))
@@ -2306,6 +2254,7 @@ class Game:
             self.screen.blit(message, message.get_rect(center=(WIDTH // 2, 475)))
 
     def draw_confirm_delete(self):
+        self.screen.fill((30, 47, 57))
         self.screen.fill((39, 49, 52))
         panel = pygame.Rect(190, 105, 580, 320)
         pygame.draw.rect(self.screen, (32, 41, 43), panel, border_radius=14)
@@ -2763,6 +2712,8 @@ class Game:
                                          rect.bottom - count.get_height() - 1))
 
     def draw_hud(self):
+        if self.state != "playing":
+            return
         panel = pygame.Rect(14, 14, 240, 66 if self.world.hunger else 48)
         pygame.draw.rect(self.screen, (30, 38, 44), panel, border_radius=8)
         pygame.draw.rect(self.screen, (225, 230, 224), panel, 2, border_radius=8)
@@ -2836,7 +2787,7 @@ class Game:
             pygame.draw.circle(self.screen, (30, 38, 44), (33, 101), 6)
         status_text = "Night" if is_night else "Day"
         if self.player.armor:
-            status_text += f"  •  {self.player.armor.replace('_', ' ').title()}"
+            status_text += f"  â€¢  {self.player.armor.replace('_', ' ').title()}"
         self.screen.blit(self.small.render(status_text, True, (242, 240, 218)),
                          (43, 95))
         self.draw_hotbar()
@@ -2860,7 +2811,7 @@ class Game:
         title = self.font.render("YOUR PACK", True, (241, 220, 164))
         self.screen.blit(title, (100, 55))
         hint = self.small.render(
-            "Fixed item slots • hover for names • Enter near a workbench to craft",
+            "Fixed item slots â€¢ hover for names â€¢ Enter near a workbench to craft",
                                  True, (210, 218, 207))
         self.screen.blit(hint, (100, 83))
 
@@ -2895,7 +2846,7 @@ class Game:
             item_name = ITEM_SLOT_LABELS.get(details_item, details_item.title())
             count = self.player.inventory.get(details_item, 0)
             self.screen.blit(self.small.render(
-                f"{item_name} • {count} IN PACK", True, (248, 241, 216)),
+                f"{item_name} â€¢ {count} IN PACK", True, (248, 241, 216)),
                 (108, 438))
             description = ITEM_DESCRIPTIONS.get(
                 details_item, "A useful item for survival and crafting.")
@@ -2936,6 +2887,7 @@ class Game:
             self.screen.blit(note, (515, 481))
 
     def draw_pause(self):
+        self.screen.fill((30, 47, 57))
         self.draw_world()
         shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         shade.fill((9, 16, 18, 185))
@@ -3424,6 +3376,9 @@ class Game:
             dt = min(self.clock.tick(60) / 1000, 0.05)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
+                    if self.state == "menu":
+                        pygame.quit()
+                        sys.exit()
                     self.exit_return_state = (
                         "paused" if self.state in ("playing", "paused") else "menu")
                     self.state = "confirm_exit"
@@ -3538,7 +3493,7 @@ class Game:
                 self.camera_x = clamp(self.camera_x, 0, self.world.width * TILE - WIDTH)
                 target_camera_y = self.player.y - HEIGHT * 0.58
                 self.camera_y += (target_camera_y - self.camera_y) * min(1, dt * 6)
-                self.camera_y = clamp(self.camera_y, 0, WORLD_H * TILE - HEIGHT)
+                self.camera_y = min(WORLD_H * TILE - HEIGHT, self.camera_y)
                 self.refresh_hotbar()
                 self.draw_world()
 
@@ -3567,3 +3522,50 @@ class Game:
 
 if __name__ == "__main__":
     Game().run()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
