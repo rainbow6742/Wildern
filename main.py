@@ -17,6 +17,7 @@ else:
     SAVE_DIR = Path(__file__).resolve().parent / "worlds"
 
 SKY = (112, 183, 224)
+WEATHER_SKY = {"rain": (128, 136, 146), "thunderstorm": (84, 90, 99)}
 COLORS = {
     "grass": (82, 143, 55),
     "dirt": (125, 83, 48),
@@ -2386,10 +2387,13 @@ class Game:
         cycle_phase = self.world_tick % DAY_CYCLE_LENGTH
         night_strength = night_strength_at(cycle_phase)
         night_sky = (18, 27, 55)
+        weather = self.world.weather if self.state == "playing" else "clear"
+        day_sky = WEATHER_SKY.get(weather, SKY)
         sky = tuple(int(day * (1 - night_strength) + night * night_strength)
-                    for day, night in zip(SKY, night_sky))
+                    for day, night in zip(day_sky, night_sky))
         self.screen.fill(sky)
-        if cycle_phase < DAY_LENGTH or cycle_phase >= DAY_CYCLE_LENGTH - 8:
+        # Rain and storm clouds hide the sun.
+        if weather == "clear" and (cycle_phase < DAY_LENGTH or cycle_phase >= DAY_CYCLE_LENGTH - 8):
             progress = cycle_phase / DAY_LENGTH if cycle_phase < DAY_LENGTH else 0
             celestial_x = int(80 + progress * (WIDTH - 160))
             celestial_y = int(98 + math.sin(progress * math.pi) * 55)

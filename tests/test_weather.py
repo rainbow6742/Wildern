@@ -175,6 +175,26 @@ def test_headless_gameplay_600_frames():
     print(f"Gameplay: {frames} real update/draw frames, {strikes} lightning strikes; no exceptions.")
 
 
+def test_weather_sky_hides_sun():
+    g = game()
+    g.world_tick = main.DAY_LENGTH // 2
+    g.world.day_time = g.world_tick
+    sun = (255, 228, 115)
+    def colours():
+        g.draw_world()
+        surf = g.scene_surface
+        return {tuple(surf.get_at((x, y)))[:3] for x in range(0, main.WIDTH, 4) for y in range(0, 200, 4)}
+    g.world.weather = "clear"
+    assert sun in colours()
+    for weather in ("rain", "thunderstorm"):
+        g.world.weather = weather
+        g.lightning_flash = 0
+        seen = colours()
+        assert sun not in seen, weather
+        assert tuple(main.SKY) not in seen, weather
+    assert main.WEATHER_SKY["thunderstorm"] < main.WEATHER_SKY["rain"]
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):
