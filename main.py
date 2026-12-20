@@ -325,9 +325,24 @@ class World:
         self.lava_flow = {}
         self.leaf_decay = {}
         self.day_time = 0.0
+        self.weather = "clear"
         self.spawn = None
         self.default_spawn = None
         self.generate()
+
+    def roll_weather(self):
+        roll = random.randrange(16)
+        self.weather = "thunderstorm" if roll == 0 else "rain" if roll < 3 else "clear"
+
+    def advance_time(self, dt):
+        elapsed = self.day_time + dt
+        for _ in range(int(elapsed // DAY_CYCLE_LENGTH)):
+            self.roll_weather()
+        self.day_time = elapsed % DAY_CYCLE_LENGTH
+
+    def sky_surface(self, tx):
+        return next((y for y, tile in enumerate(self.tiles[tx])
+                     if tile in SOLID_TILES), WORLD_H)
 
     def generate(self, width=None):
         self.width = width or self.width
@@ -827,6 +842,7 @@ class World:
             ],
             "lava_generation_version": LAVA_GENERATION_VERSION,
             "day_time": self.day_time,
+            "weather": self.weather,
             "spawn": self.spawn,
             "default_spawn": self.default_spawn,
         }
@@ -923,6 +939,8 @@ class World:
                     world.leaf_decay[(x, y)] = max(0.0, min(120.0, remaining))
         world.schedule_unsupported_leaves()
         world.day_time = max(0.0, data.get("day_time", 0.0))
+        weather = data.get("weather", "clear")
+        world.weather = weather if weather in ("clear", "rain", "thunderstorm") else "clear"
         world.spawn = data.get("spawn")
         world.default_spawn = data.get("default_spawn")
         world.player_data = data.get("player")
@@ -1495,7 +1513,11 @@ class Game:
             seed = int(self.world_seed_text) if self.world_seed_text else None
             self.world = World(name, self.difficulty, self.hunger, seed,
                                self.keep_inventory)
+            self.world.roll_weather()
             self.world_name = self.difficulty
+        self.lightning_timer = random.uniform(3, 8)
+        self.lightning_flash = 0
+        self.lightning_bolt = []
         self.player = Player(self.world, CHARACTERS[self.character_index])
         self.water_update_timer = 0
         self.lava_update_timer = 0
@@ -1659,6 +1681,84 @@ class Game:
             self.slimes, self.zombies, self.spiders,
             self.fish, self.squids, self.laroms,
         )
+
+    def update_weather(self, dt):
+        if self.state != "playing":
+            return
+        self.world.advance_time(dt)
+        self.world_tick += dt
+        self.lightning_flash = max(0, self.lightning_flash - dt)
+        if self.world.weather != "thunderstorm":
+            self.lightning_flash = 0
+            self.lightning_bolt = []
+            self.lightning_timer = random.uniform(3, 8)
+            return
+        self.lightning_timer -= dt
+        if self.lightning_timer <= 0:
+            radius = WIDTH // (2 * TILE)
+            center = int(self.player.x // TILE)
+            tx = random.randint(max(0, center - radius),
+                                min(self.world.width - 1, center + radius))
+            self.strike_lightning(tx)
+            self.lightning_timer = random.uniform(3, 8)
+
+    def strike_lightning(self, tx):
+        if self.state != "playing" or self.world.weather != "thunderstorm":
+            return
+        tx = int(clamp(tx, 0, self.world.width - 1))
+        x = tx * TILE + TILE // 2
+        y = self.world.sky_surface(tx) * TILE
+        self.lightning_bolt = [(x, 0)]
+        for bolt_y in range(48, y, 48):
+            self.lightning_bolt.append((x + random.randint(-12, 12), bolt_y))
+        self.lightning_bolt.append((x, y))
+        self.lightning_flash = 0.18
+
+        def in_range(entity):
+            rect = entity.rect()
+            dx = max(rect.left - x, 0, x - rect.right)
+            dy = max(rect.top - y, 0, y - rect.bottom)
+            return math.hypot(dx, dy) <= TILE
+
+        if in_range(self.player):
+            self.player.take_damage(30)
+        for group in self.mobs():
+            for mob in list(group):
+                if in_range(mob):
+                    self.hurt_mob(group, mob, 30)
+
+    def draw_weather(self):
+        # Menu worlds stay clear; never leak a gameplay bolt or flash into menus.
+        if self.state != "playing" or self.world.weather == "clear":
+            return
+        if self.world.weather == "thunderstorm":
+            shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            shade.fill((13, 22, 43, 90))
+            self.screen.blit(shade, (0, 0))
+        first = max(0, int(self.camera_x // TILE))
+        last = min(self.world.width, int((self.camera_x + WIDTH) // TILE) + 1)
+        for tx in range(first, last):
+            ground = self.world.sky_surface(tx) * TILE - self.camera_y
+            limit = min(HEIGHT, int(ground))
+            if limit <= 0:
+                continue
+            for drop in range(3):
+                x = int(tx * TILE + 4 + drop * 10 - self.camera_x)
+                offset = int(self.world_tick * 560 + tx * 37 + drop * 71) % 96
+                for y in range(offset - 96, limit, 96):
+                    top, bottom = max(0, y), min(limit - 1, y + 15)
+                    if bottom >= top:
+                        pygame.draw.line(self.screen, (148, 192, 224),
+                                         (x, top), (x, bottom))
+        if self.lightning_flash > 0:
+            flash = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            flash.fill((225, 237, 255, int(100 * self.lightning_flash / 0.18)))
+            self.screen.blit(flash, (0, 0))
+            points = [(int(x - self.camera_x), int(y - self.camera_y))
+                      for x, y in self.lightning_bolt]
+            if len(points) > 1:
+                pygame.draw.lines(self.screen, (159, 196, 255), False, points, 5)
+                pygame.draw.lines(self.screen, (248, 252, 255), False, points, 2)
 
     def spawn_environment_mobs(self, dt):
         self.aquatic_spawn_timer += dt
@@ -2551,6 +2651,7 @@ class Game:
             shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             shade.fill((8, 13, 35, int(130 * night_strength)))
             self.screen.blit(shade, (0, 0))
+        self.draw_weather()
         self.draw_hud()
         if self.inventory_open:
             self.draw_inventory()
@@ -3223,7 +3324,10 @@ class Game:
         if not candidates:
             return
         _, enemies, enemy = min(candidates, key=lambda candidate: candidate[0])
-        enemy.health -= 1
+        self.hurt_mob(enemies, enemy, 1)
+
+    def hurt_mob(self, enemies, enemy, damage):
+        enemy.health -= damage
         if enemy.health <= 0:
             enemies.remove(enemy)
             loot = getattr(enemy, "loot",
@@ -3450,8 +3554,7 @@ class Game:
                 while self.sand_update_timer >= SAND_UPDATE_INTERVAL:
                     self.world.update_sand()
                     self.sand_update_timer -= SAND_UPDATE_INTERVAL
-                self.world_tick += dt
-                self.world.day_time = self.world_tick % DAY_CYCLE_LENGTH
+                self.update_weather(dt)
                 if not self.inventory_open:
                     self.spawn_environment_mobs(dt)
                     for group in self.mobs():
