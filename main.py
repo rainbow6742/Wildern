@@ -21,7 +21,7 @@ ASSET_DIRS = [Path(d) / "assets" for d in (
     getattr(sys, "_MEIPASS", None),
     Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None,
     Path(__file__).resolve().parent) if d]
-PLAINS_MUSIC = "Wildern.mp3"
+PLAINS_MUSIC = {"day": "Wildern.mp3", "night": "Wildern_night.mp3"}
 MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
 SKY = (112, 183, 224)
@@ -185,10 +185,13 @@ def find_asset(name):
     return next((d / name for d in ASSET_DIRS if (d / name).is_file()), None)
 
 
-def plains_music_level(day_time):
-    """Plains song volume for this time of day: full by day, fading out over dusk
-    (the same 8 seconds the sky darkens), silent all night, fading back in at dawn."""
-    return 1.0 - night_strength_at(day_time)
+def plains_music_mix(day_time):
+    """Which plains song plays at this time of day, and how loud.
+
+    Dusk and dawn take 8 seconds (as the sky changes colour): the old song fades out over the
+    first half and the next one fades in over the second half."""
+    night = night_strength_at(day_time)
+    return ("day" if night < 0.5 else "night"), abs(1.0 - 2.0 * night)
 
 
 def clamp(value, low, high):
@@ -1696,15 +1699,13 @@ class Game:
 
     def init_music(self):
         self.music_volume = 0.0
-        self.music_playing = False
-        self.music_path = find_asset(PLAINS_MUSIC)
+        self.music_track = None
+        self.music_paths = {k: find_asset(v) for k, v in PLAINS_MUSIC.items()}
         try:
-            if self.music_path and not pygame.mixer.get_init():
+            if any(self.music_paths.values()) and not pygame.mixer.get_init():
                 pygame.mixer.init()
-            if self.music_path:
-                pygame.mixer.music.load(str(self.music_path))
         except pygame.error:
-            self.music_path = None
+            self.music_paths = {}
 
     def in_world(self):
         if self.state in ("playing", "paused"):
@@ -1716,18 +1717,24 @@ class Game:
         return False
 
     def update_music(self, dt):
-        """Loop the plains song by day; fade it out at night and start it again next day."""
-        if not self.music_path:
+        """Day song by day, night song by night, each looping; they hand over smoothly."""
+        if not any(self.music_paths.values()):
             return
-        target = plains_music_level(self.world_tick) if self.in_world() else 0.0
+        track, target = plains_music_mix(self.world_tick) if self.in_world() else (None, 0.0)
+        if self.music_track and self.music_track != track:
+            target = 0.0  # fade the old song out before the next one starts
         step = MUSIC_FADE_SPEED * dt
         self.music_volume += clamp(target - self.music_volume, -step, step)
-        if self.music_volume > 0 and not self.music_playing:
-            pygame.mixer.music.play(loops=-1)
-            self.music_playing = True
-        elif self.music_volume <= 0 and self.music_playing and target <= 0:
+        if self.music_track and self.music_volume <= 0 and target <= 0:
             pygame.mixer.music.stop()
-            self.music_playing = False
+            self.music_track = None
+        if not self.music_track and track and target > 0 and self.music_paths.get(track):
+            try:
+                pygame.mixer.music.load(str(self.music_paths[track]))
+                pygame.mixer.music.play(loops=-1)
+                self.music_track = track
+            except pygame.error:
+                self.music_paths[track] = None
         pygame.mixer.music.set_volume(self.music_volume)
 
     def is_night(self):
