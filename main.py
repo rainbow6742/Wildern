@@ -15,6 +15,14 @@ if getattr(sys, "frozen", False):
     SAVE_DIR = Path(os.environ.get("APPDATA", Path.home())) / "Wildern" / "worlds"
 else:
     SAVE_DIR = Path(__file__).resolve().parent / "worlds"
+# Music files live in assets/. A PyInstaller --onefile exe unpacks them to sys._MEIPASS
+# (build with --add-data "assets;assets"); an assets folder next to the exe works too.
+ASSET_DIRS = [Path(d) / "assets" for d in (
+    getattr(sys, "_MEIPASS", None),
+    Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None,
+    Path(__file__).resolve().parent) if d]
+PLAINS_MUSIC = "Wildern.mp3"
+MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
 SKY = (112, 183, 224)
 WEATHER_SKY = {"rain": (128, 136, 146), "thunderstorm": (84, 90, 99)}
@@ -171,6 +179,16 @@ CHARACTERS = [
     {"name": "Explorer", "color": (235, 176, 62), "speed": 1.12},
     {"name": "Gardener", "color": (83, 178, 99), "speed": 1.03},
 ]
+
+
+def find_asset(name):
+    return next((d / name for d in ASSET_DIRS if (d / name).is_file()), None)
+
+
+def plains_music_level(day_time):
+    """Plains song volume for this time of day: full by day, fading out over dusk
+    (the same 8 seconds the sky darkens), silent all night, fading back in at dawn."""
+    return 1.0 - night_strength_at(day_time)
 
 
 def clamp(value, low, high):
@@ -1316,6 +1334,7 @@ class Game:
         pygame.display.set_caption("Wildern")
         self.fullscreen = False
         self.screen = self.open_window()
+        self.init_music()
         self.scene_surface = pygame.Surface((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
         self.font = PixelFont(20)
@@ -1674,6 +1693,42 @@ class Game:
                 self.slimes.append(Slime(tx * TILE + 16,
                                          ground_y * TILE - 22,
                                          self.difficulty))
+
+    def init_music(self):
+        self.music_volume = 0.0
+        self.music_playing = False
+        self.music_path = find_asset(PLAINS_MUSIC)
+        try:
+            if self.music_path and not pygame.mixer.get_init():
+                pygame.mixer.init()
+            if self.music_path:
+                pygame.mixer.music.load(str(self.music_path))
+        except pygame.error:
+            self.music_path = None
+
+    def in_world(self):
+        if self.state in ("playing", "paused"):
+            return True
+        if self.state == "settings":
+            return self.settings_return_state == "paused"
+        if self.state == "confirm_exit":
+            return self.exit_return_state == "paused"
+        return False
+
+    def update_music(self, dt):
+        """Loop the plains song by day; fade it out at night and start it again next day."""
+        if not self.music_path:
+            return
+        target = plains_music_level(self.world_tick) if self.in_world() else 0.0
+        step = MUSIC_FADE_SPEED * dt
+        self.music_volume += clamp(target - self.music_volume, -step, step)
+        if self.music_volume > 0 and not self.music_playing:
+            pygame.mixer.music.play(loops=-1)
+            self.music_playing = True
+        elif self.music_volume <= 0 and self.music_playing and target <= 0:
+            pygame.mixer.music.stop()
+            self.music_playing = False
+        pygame.mixer.music.set_volume(self.music_volume)
 
     def is_night(self):
         return self.world_tick % DAY_CYCLE_LENGTH >= NIGHT_START
@@ -3659,6 +3714,7 @@ class Game:
                 elif self.state == "paused":
                     self.draw_pause()
 
+            self.update_music(dt)
             pygame.display.flip()
 
 
