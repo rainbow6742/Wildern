@@ -1,0 +1,101 @@
+"""Plains music tests: python -m pytest tests/test_music.py (dummy audio, no speakers needed)."""
+import os
+import sys
+from pathlib import Path
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import main
+import pytest
+pygame = main.pygame
+DT = 0.05
+
+
+def step(game, seconds):
+    log = []
+    for _ in range(round(seconds / DT)):
+        game.world_tick += DT
+        game.update_music(DT)
+        log.append((game.music_track, game.music_volume))
+    return log
+
+
+def in_world(at_tick):
+    g = main.Game()
+    g.world = main.World("music-test")
+    g.world.weather = "clear"
+    g.state = "playing"
+    g.world_tick = at_tick
+    return g
+
+
+def test_both_songs_ship_in_assets():
+    assets = Path(main.__file__).resolve().parent / "assets"
+    for name in main.PLAINS_MUSIC.values():
+        assert main.find_asset(name) == assets / name
+
+
+def test_mix_follows_day_and_night():
+    assert main.plains_music_mix(10) == ("day", 1.0)
+    assert main.plains_music_mix(main.DAY_LENGTH - 6)[0] == "day"
+    assert main.plains_music_mix(main.DAY_LENGTH - 2)[0] == "night"
+    assert main.plains_music_mix(main.NIGHT_START + 10) == ("night", 1.0)
+    assert main.plains_music_mix(main.DAY_CYCLE_LENGTH + 10) == ("day", 1.0)
+
+
+def test_day_song_plays_by_day():
+    g = in_world(10)
+    step(g, 3)
+    assert g.music_track == "day" and pygame.mixer.music.get_busy()
+    assert g.music_volume == pytest.approx(1.0)
+
+
+def test_dusk_hands_over_to_night_song_smoothly():
+    g = in_world(main.DAY_LENGTH - 12)
+    step(g, 4)
+    log = step(g, 12)
+    tracks = [t for t, _ in log]
+    assert tracks[0] == "day" and tracks[-1] == "night"
+    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    switch = next(i for i, (t, _) in enumerate(log) if t == "night")
+    assert log[switch - 1][1] <= 0.05 and log[switch][1] <= 0.05  # silent at the swap
+    assert log[-1][1] == pytest.approx(1.0)
+    assert pygame.mixer.music.get_busy()
+
+
+def test_dawn_hands_back_to_day_song():
+    g = in_world(main.NIGHT_START + 20)
+    step(g, 3)
+    assert g.music_track == "night"
+    step(g, main.NIGHT_LENGTH - 23 + 10)
+    assert g.music_track == "day" and g.music_volume == pytest.approx(1.0)
+
+
+def test_silent_on_menu():
+    g = main.Game()
+    step(g, 2)
+    assert g.music_track is None
+
+
+def test_rain_song_fades_in_and_out_with_the_rain():
+    g = in_world(50)
+    step(g, 3)
+    assert g.music_track == "day"
+    g.world.weather = "rain"
+    log = step(g, 6)
+    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert g.music_track == "rain" and g.music_volume == pytest.approx(1.0)
+    step(g, main.NIGHT_START + 20 - g.world_tick)  # rain lasts into the night: same song
+    assert g.music_track == "rain"
+    g.world.weather = "clear"
+    log = step(g, 6)
+    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert g.music_track == "night" and g.music_volume == pytest.approx(1.0)
+
+
+def test_thunderstorm_keeps_normal_songs():
+    g = in_world(50)
+    g.world.weather = "thunderstorm"
+    step(g, 3)
+    assert g.music_track == "day"

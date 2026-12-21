@@ -15,6 +15,15 @@ if getattr(sys, "frozen", False):
     SAVE_DIR = Path(os.environ.get("APPDATA", Path.home())) / "Wildern" / "worlds"
 else:
     SAVE_DIR = Path(__file__).resolve().parent / "worlds"
+# Music files live in assets/. A PyInstaller --onefile exe unpacks them to sys._MEIPASS
+# (build with --add-data "assets;assets"); an assets folder next to the exe works too.
+ASSET_DIRS = [Path(d) / "assets" for d in (
+    getattr(sys, "_MEIPASS", None),
+    Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None,
+    Path(__file__).resolve().parent) if d]
+PLAINS_MUSIC = {"day": "Wildern.mp3", "night": "Wildern_night.mp3",
+                "rain": "Serene_Rainfall.mp3"}
+MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
 SKY = (112, 183, 224)
 WEATHER_SKY = {"rain": (128, 136, 146), "thunderstorm": (84, 90, 99)}
@@ -171,6 +180,23 @@ CHARACTERS = [
     {"name": "Explorer", "color": (235, 176, 62), "speed": 1.12},
     {"name": "Gardener", "color": (83, 178, 99), "speed": 1.03},
 ]
+
+
+def find_asset(name):
+    return next((d / name for d in ASSET_DIRS if (d / name).is_file()), None)
+
+
+def plains_music_mix(day_time, weather="clear"):
+    """Which plains song plays at this time of day and weather, and how loud.
+
+    Rain (not a thunderstorm) has its own song, day and night.
+
+    Dusk and dawn take 8 seconds (as the sky changes colour): the old song fades out over the
+    first half and the next one fades in over the second half."""
+    if weather == "rain":
+        return "rain", 1.0
+    night = night_strength_at(day_time)
+    return ("day" if night < 0.5 else "night"), abs(1.0 - 2.0 * night)
 
 
 def clamp(value, low, high):
@@ -1316,6 +1342,7 @@ class Game:
         pygame.display.set_caption("Wildern")
         self.fullscreen = False
         self.screen = self.open_window()
+        self.init_music()
         self.scene_surface = pygame.Surface((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
         self.font = PixelFont(20)
@@ -1674,6 +1701,49 @@ class Game:
                 self.slimes.append(Slime(tx * TILE + 16,
                                          ground_y * TILE - 22,
                                          self.difficulty))
+
+    def init_music(self):
+        self.music_volume = 0.0
+        self.music_track = None
+        self.music_paths = {k: find_asset(v) for k, v in PLAINS_MUSIC.items()}
+        try:
+            if any(self.music_paths.values()) and not pygame.mixer.get_init():
+                pygame.mixer.init()
+        except pygame.error:
+            self.music_paths = {}
+
+    def in_world(self):
+        if self.state in ("playing", "paused"):
+            return True
+        if self.state == "settings":
+            return self.settings_return_state == "paused"
+        if self.state == "confirm_exit":
+            return self.exit_return_state == "paused"
+        return False
+
+    def update_music(self, dt):
+        """Day, night or rain song, each looping; when it changes, the old song fades out
+        and the new one fades in."""
+        if not any(self.music_paths.values()):
+            return
+        track, target = None, 0.0
+        if self.in_world():
+            track, target = plains_music_mix(self.world_tick, self.world.weather)
+        if self.music_track and self.music_track != track:
+            target = 0.0  # fade the old song out before the next one starts
+        step = MUSIC_FADE_SPEED * dt
+        self.music_volume += clamp(target - self.music_volume, -step, step)
+        if self.music_track and self.music_volume <= 0 and target <= 0:
+            pygame.mixer.music.stop()
+            self.music_track = None
+        if not self.music_track and track and target > 0 and self.music_paths.get(track):
+            try:
+                pygame.mixer.music.load(str(self.music_paths[track]))
+                pygame.mixer.music.play(loops=-1)
+                self.music_track = track
+            except pygame.error:
+                self.music_paths[track] = None
+        pygame.mixer.music.set_volume(self.music_volume)
 
     def is_night(self):
         return self.world_tick % DAY_CYCLE_LENGTH >= NIGHT_START
@@ -3659,6 +3729,7 @@ class Game:
                 elif self.state == "paused":
                     self.draw_pause()
 
+            self.update_music(dt)
             pygame.display.flip()
 
 

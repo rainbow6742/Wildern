@@ -15,7 +15,7 @@ To package it as a Windows app:
 
 ```powershell
 py -3.12 -m pip install pyinstaller
-py -3.12 -m PyInstaller --onefile --windowed main.py
+py -3.12 -m PyInstaller --onefile --windowed --add-data "assets;assets" main.py
 ```
 
 The executable is created at `dist\main.exe`.
