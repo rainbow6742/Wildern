@@ -1315,7 +1315,7 @@ class Game:
         pygame.init()
         pygame.display.set_caption("Wildern")
         self.fullscreen = False
-        self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        self.screen = self.open_window()
         self.scene_surface = pygame.Surface((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
         self.font = PixelFont(20)
@@ -3381,21 +3381,27 @@ class Game:
                 self.craft(index)
                 return
 
-    def toggle_fullscreen(self):
-        self.fullscreen = not self.fullscreen
-        if not self.fullscreen:
-            self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
-            return
+    def open_window(self):
+        # SCALED keeps the game 960x540 inside, RESIZABLE turns on the maximize button,
+        # and one window is kept for fullscreen too, so F4 never closes and reopens it.
         try:
-            # SCALED stretches the 960x540 game to the whole monitor, keeping its shape.
-            self.screen = pygame.display.set_mode(
-                (WIDTH, HEIGHT), pygame.FULLSCREEN | pygame.SCALED)
+            self.scaled = True
+            return pygame.display.set_mode((WIDTH, HEIGHT), pygame.SCALED | pygame.RESIZABLE)
         except pygame.error:
-            self.fullscreen = False
-            pygame.display.quit()  # a failed SCALED attempt can leave the window the wrong size
+            # No renderer (headless test runs): a plain fixed window, no fullscreen.
+            self.scaled = False
+            pygame.display.quit()
             pygame.display.init()
             pygame.display.set_caption("Wildern")
-            self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+            return pygame.display.set_mode((WIDTH, HEIGHT))
+
+    def toggle_fullscreen(self):
+        if self.scaled:
+            # Same window, just switched; set_mode here would close and reopen it.
+            pygame.display.toggle_fullscreen()
+            self.screen = pygame.display.get_surface()
+            self.fullscreen = bool(self.screen.get_flags() & pygame.FULLSCREEN)
+        else:
             self.message = "Fullscreen is not available"
             self.message_timer = 2
 

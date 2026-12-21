@@ -1,7 +1,8 @@
-"""Fullscreen toggle tests: python tests/test_fullscreen.py.
+"""Window and fullscreen tests: python tests/test_fullscreen.py.
 
-Headless (dummy video) SDL can't make a fullscreen renderer, so there the toggle must fall
-back to the window. With a display (e.g. xvfb-run with SDL_VIDEODRIVER=x11) it goes fullscreen.
+Headless (dummy video) SDL has no renderer, so there the game keeps a plain window and F4
+only shows a message. With a display (xvfb-run with SDL_VIDEODRIVER=x11) the window is
+resizable (maximize button) and F4 switches fullscreen on the same window.
 """
 import os
 import sys
@@ -12,28 +13,42 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main
 pygame = main.pygame
+HAS_DISPLAY = os.environ["SDL_VIDEODRIVER"] != "dummy"
 
 
 def key(k, mod=0):
     return pygame.event.Event(pygame.KEYDOWN, key=k, mod=mod, unicode="", scancode=0)
 
 
-def test_f4_toggles_fullscreen():
+def window_id():
+    from pygame._sdl2.video import Window
+    return Window.from_display_module().id
+
+
+def test_window_has_maximize():
+    g = main.Game()
+    assert g.screen.get_size() == (main.WIDTH, main.HEIGHT)
+    if HAS_DISPLAY:
+        assert g.scaled
+        assert g.screen.get_flags() & pygame.RESIZABLE
+
+
+def test_f4_toggles_fullscreen_on_same_window():
     g = main.Game()
     g.setup_buttons()
-    assert not g.fullscreen
+    before = window_id()
     assert g.handle_global_key(key(pygame.K_F4))
+    if not HAS_DISPLAY:
+        assert not g.fullscreen and g.message == "Fullscreen is not available"
+        return
+    assert g.fullscreen
+    assert window_id() == before, "F4 must not close and reopen the window"
     assert g.screen is pygame.display.get_surface()
     assert g.screen.get_size() == (main.WIDTH, main.HEIGHT)
-    assert g.fullscreen == bool(g.screen.get_flags() & pygame.FULLSCREEN)
-    if os.environ["SDL_VIDEODRIVER"] != "dummy":
-        assert g.fullscreen
     g.draw_menu()
-    assert g.screen is pygame.display.get_surface()
-    if g.fullscreen:
-        assert g.handle_global_key(key(pygame.K_F4))
+    assert g.handle_global_key(key(pygame.K_F4))
     assert not g.fullscreen
-    assert not g.screen.get_flags() & pygame.FULLSCREEN
+    assert window_id() == before
     assert g.screen.get_size() == (main.WIDTH, main.HEIGHT)
 
 
