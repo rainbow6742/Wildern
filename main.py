@@ -1314,6 +1314,7 @@ class Game:
     def __init__(self):
         pygame.init()
         pygame.display.set_caption("Wildern")
+        self.fullscreen = False
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         self.scene_surface = pygame.Surface((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
@@ -3380,6 +3381,32 @@ class Game:
                 self.craft(index)
                 return
 
+    def toggle_fullscreen(self):
+        self.fullscreen = not self.fullscreen
+        if not self.fullscreen:
+            self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+            return
+        try:
+            # SCALED stretches the 960x540 game to the whole monitor, keeping its shape.
+            self.screen = pygame.display.set_mode(
+                (WIDTH, HEIGHT), pygame.FULLSCREEN | pygame.SCALED)
+        except pygame.error:
+            self.fullscreen = False
+            pygame.display.quit()  # a failed SCALED attempt can leave the window the wrong size
+            pygame.display.init()
+            pygame.display.set_caption("Wildern")
+            self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+            self.message = "Fullscreen is not available"
+            self.message_timer = 2
+
+    def handle_global_key(self, event):
+        # F4 (Fn+F4 on most laptops) toggles fullscreen; Alt+F4 still closes the window.
+        if (event.type == pygame.KEYDOWN and event.key == pygame.K_F4
+                and not event.mod & pygame.KMOD_ALT):
+            self.toggle_fullscreen()
+            return True
+        return False
+
     def handle_playing_event(self, event):
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
@@ -3483,6 +3510,8 @@ class Game:
         while True:
             dt = min(self.clock.tick(60) / 1000, 0.05)
             for event in pygame.event.get():
+                if self.handle_global_key(event):
+                    continue
                 if event.type == pygame.QUIT:
                     if self.state == "menu":
                         pygame.quit()
