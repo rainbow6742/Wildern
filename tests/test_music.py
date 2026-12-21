@@ -94,8 +94,13 @@ def test_rain_song_fades_in_and_out_with_the_rain():
     assert g.music_track == "night" and g.music_volume == pytest.approx(1.0)
 
 
-def test_thunderstorm_keeps_normal_songs():
+def test_thunderstorm_song_fades_in_and_out_with_the_storm():
     g = in_world(50)
-    g.world.weather = "thunderstorm"
     step(g, 3)
-    assert g.music_track == "day"
+    g.world.weather = "thunderstorm"
+    log = step(g, 6)
+    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert g.music_track == "thunderstorm" and g.music_volume == pytest.approx(1.0)
+    g.world.weather = "clear"
+    step(g, 6)
+    assert g.music_track == "day" and g.music_volume == pytest.approx(1.0)
