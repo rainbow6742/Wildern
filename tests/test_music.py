@@ -94,8 +94,42 @@ def test_rain_song_fades_in_and_out_with_the_rain():
     assert g.music_track == "night" and g.music_volume == pytest.approx(1.0)
 
 
-def test_thunderstorm_keeps_normal_songs():
+def test_thunderstorm_song_fades_in_and_out_with_the_storm():
     g = in_world(50)
-    g.world.weather = "thunderstorm"
     step(g, 3)
-    assert g.music_track == "day"
+    g.world.weather = "thunderstorm"
+    log = step(g, 6)
+    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert g.music_track == "thunderstorm" and g.music_volume == pytest.approx(1.0)
+    g.world.weather = "clear"
+    step(g, 6)
+    assert g.music_track == "day" and g.music_volume == pytest.approx(1.0)
+
+
+
+def test_underground_is_below_ground_level():
+    w = main.World("cave-test")
+    tx = 300
+    assert not w.is_underground(tx, w.surface[tx] - 1)  # standing on the grass
+    assert w.is_underground(tx, w.surface[tx] + 2)  # in a hole or tunnel
+    assert w.is_underground(tx, main.WORLD_H - 3)  # deep caves
+
+
+def test_cave_song_replaces_any_song_underground_and_hands_back():
+    for weather, tick in (("clear", 50), ("rain", 50), ("thunderstorm", 50),
+                          ("clear", main.NIGHT_START + 20)):
+        g = in_world(tick)
+        g.player = main.Player(g.world, main.CHARACTERS[0])
+        g.world.weather = weather
+        tx = 300
+        g.player.x, g.player.y = tx * main.TILE + 16, (g.world.surface[tx] - 1) * main.TILE + 8
+        step(g, 3)
+        before = g.music_track
+        assert before != "cave"
+        g.player.y = (g.world.surface[tx] + 3) * main.TILE + 16
+        log = step(g, 6)
+        assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+        assert g.music_track == "cave" and g.music_volume == pytest.approx(1.0)
+        g.player.y = (g.world.surface[tx] - 1) * main.TILE + 8
+        step(g, 6)
+        assert g.music_track == before and g.music_volume == pytest.approx(1.0)

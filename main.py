@@ -22,7 +22,8 @@ ASSET_DIRS = [Path(d) / "assets" for d in (
     Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None,
     Path(__file__).resolve().parent) if d]
 PLAINS_MUSIC = {"day": "Wildern.mp3", "night": "Wildern_night.mp3",
-                "rain": "Serene_Rainfall.mp3"}
+                "rain": "Serene_Rainfall.mp3", "thunderstorm": "Ominous_Depths.mp3",
+                "cave": "Echoing_Depths.mp3"}
 MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
 SKY = (112, 183, 224)
@@ -186,15 +187,19 @@ def find_asset(name):
     return next((d / name for d in ASSET_DIRS if (d / name).is_file()), None)
 
 
-def plains_music_mix(day_time, weather="clear"):
-    """Which plains song plays at this time of day and weather, and how loud.
+def plains_music_mix(day_time, weather="clear", underground=False):
+    """Which song plays at this time of day and weather, and how loud.
 
-    Rain (not a thunderstorm) has its own song, day and night.
+    Underground the cave song replaces everything else.
+
+    Rain and thunderstorms each have their own song, day and night.
 
     Dusk and dawn take 8 seconds (as the sky changes colour): the old song fades out over the
     first half and the next one fades in over the second half."""
-    if weather == "rain":
-        return "rain", 1.0
+    if underground:
+        return "cave", 1.0
+    if weather in ("rain", "thunderstorm"):
+        return weather, 1.0
     night = night_strength_at(day_time)
     return ("day" if night < 0.5 else "night"), abs(1.0 - 2.0 * night)
 
@@ -366,6 +371,12 @@ class World:
         for _ in range(int(elapsed // DAY_CYCLE_LENGTH)):
             self.roll_weather()
         self.day_time = elapsed % DAY_CYCLE_LENGTH
+
+    def is_underground(self, tx, ty):
+        """True below the world's natural ground level (caves, tunnels, mine shafts)."""
+        if not (0 <= tx < self.width and 0 <= ty < WORLD_H):
+            return False
+        return ty > self.surface[tx]
 
     def sky_surface(self, tx):
         return next((y for y, tile in enumerate(self.tiles[tx])
@@ -1721,14 +1732,20 @@ class Game:
             return self.exit_return_state == "paused"
         return False
 
+    def player_underground(self):
+        if not self.player:
+            return False
+        return self.world.is_underground(int(self.player.x // TILE), int(self.player.y // TILE))
+
     def update_music(self, dt):
-        """Day, night or rain song, each looping; when it changes, the old song fades out
+        """Cave, day, night, rain or thunderstorm song, each looping; when it changes, the old song fades out
         and the new one fades in."""
         if not any(self.music_paths.values()):
             return
         track, target = None, 0.0
         if self.in_world():
-            track, target = plains_music_mix(self.world_tick, self.world.weather)
+            track, target = plains_music_mix(self.world_tick, self.world.weather,
+                                             self.player_underground())
         if self.music_track and self.music_track != track:
             target = 0.0  # fade the old song out before the next one starts
         step = MUSIC_FADE_SPEED * dt
