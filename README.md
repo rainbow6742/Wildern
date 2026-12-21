@@ -45,6 +45,7 @@ cd /root/wildern
 - Eat an apple: Enter (or R when not near a workbench)
 - Choose hotbar slot: number keys 1-9 or click a slot
 - Save: F5
+- Fullscreen on/off: F4 (Fn+F4 on most laptops)
 - Click a placed bed to set your respawn point; use one at night to skip to sunrise
 - Pause menu: Save & Exit saves before closing; Exit asks whether to discard unsaved changes
 
