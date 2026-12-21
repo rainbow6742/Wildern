@@ -23,6 +23,8 @@ def step(game, seconds):
 
 def in_world(at_tick):
     g = main.Game()
+    g.world = main.World("music-test")
+    g.world.weather = "clear"
     g.state = "playing"
     g.world_tick = at_tick
     return g
@@ -74,3 +76,26 @@ def test_silent_on_menu():
     g = main.Game()
     step(g, 2)
     assert g.music_track is None
+
+
+def test_rain_song_fades_in_and_out_with_the_rain():
+    g = in_world(50)
+    step(g, 3)
+    assert g.music_track == "day"
+    g.world.weather = "rain"
+    log = step(g, 6)
+    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert g.music_track == "rain" and g.music_volume == pytest.approx(1.0)
+    step(g, main.NIGHT_START + 20 - g.world_tick)  # rain lasts into the night: same song
+    assert g.music_track == "rain"
+    g.world.weather = "clear"
+    log = step(g, 6)
+    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert g.music_track == "night" and g.music_volume == pytest.approx(1.0)
+
+
+def test_thunderstorm_keeps_normal_songs():
+    g = in_world(50)
+    g.world.weather = "thunderstorm"
+    step(g, 3)
+    assert g.music_track == "day"

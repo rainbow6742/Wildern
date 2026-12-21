@@ -21,7 +21,8 @@ ASSET_DIRS = [Path(d) / "assets" for d in (
     getattr(sys, "_MEIPASS", None),
     Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None,
     Path(__file__).resolve().parent) if d]
-PLAINS_MUSIC = {"day": "Wildern.mp3", "night": "Wildern_night.mp3"}
+PLAINS_MUSIC = {"day": "Wildern.mp3", "night": "Wildern_night.mp3",
+                "rain": "Serene_Rainfall.mp3"}
 MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
 SKY = (112, 183, 224)
@@ -185,11 +186,15 @@ def find_asset(name):
     return next((d / name for d in ASSET_DIRS if (d / name).is_file()), None)
 
 
-def plains_music_mix(day_time):
-    """Which plains song plays at this time of day, and how loud.
+def plains_music_mix(day_time, weather="clear"):
+    """Which plains song plays at this time of day and weather, and how loud.
+
+    Rain (not a thunderstorm) has its own song, day and night.
 
     Dusk and dawn take 8 seconds (as the sky changes colour): the old song fades out over the
     first half and the next one fades in over the second half."""
+    if weather == "rain":
+        return "rain", 1.0
     night = night_strength_at(day_time)
     return ("day" if night < 0.5 else "night"), abs(1.0 - 2.0 * night)
 
@@ -1717,10 +1722,13 @@ class Game:
         return False
 
     def update_music(self, dt):
-        """Day song by day, night song by night, each looping; they hand over smoothly."""
+        """Day, night or rain song, each looping; when it changes, the old song fades out
+        and the new one fades in."""
         if not any(self.music_paths.values()):
             return
-        track, target = plains_music_mix(self.world_tick) if self.in_world() else (None, 0.0)
+        track, target = None, 0.0
+        if self.in_world():
+            track, target = plains_music_mix(self.world_tick, self.world.weather)
         if self.music_track and self.music_track != track:
             target = 0.0  # fade the old song out before the next one starts
         step = MUSIC_FADE_SPEED * dt
