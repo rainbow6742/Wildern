@@ -72,10 +72,45 @@ def test_dawn_hands_back_to_day_song():
     assert g.music_track == "day" and g.music_volume == pytest.approx(1.0)
 
 
-def test_silent_on_menu():
+def smooth(log):
+    return all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+
+
+def test_menu_song_plays_on_the_menu_and_its_screens():
     g = main.Game()
-    step(g, 2)
-    assert g.music_track is None
+    for state in ("menu", "create", "load", "edit_world", "confirm_delete", "settings"):
+        g.state = state
+        log = step(g, 3)
+        assert smooth(log)
+        assert g.music_track == "menu" and g.music_volume == pytest.approx(1.0)
+        assert pygame.mixer.music.get_busy()
+
+
+def test_menu_song_fades_to_the_world_song_and_back():
+    g = main.Game()
+    step(g, 3)
+    g.world = main.World("music-test")
+    g.world.weather = "clear"
+    g.world_tick = 10
+    g.state = "playing"
+    log = step(g, 6)
+    assert smooth(log)
+    assert g.music_track == "day" and g.music_volume == pytest.approx(1.0)
+    g.state = "menu"
+    log = step(g, 6)
+    assert smooth(log)
+    assert g.music_track == "menu" and g.music_volume == pytest.approx(1.0)
+
+
+def test_world_song_keeps_playing_on_screens_opened_from_pause():
+    g = in_world(10)
+    step(g, 3)
+    g.settings_return_state = g.exit_return_state = "paused"
+    g.edit_return_state = g.load_return_state = "paused"
+    for state in ("paused", "settings", "confirm_exit", "edit_world", "load", "confirm_delete"):
+        g.state = state
+        step(g, 1)
+        assert g.music_track == "day" and g.music_volume == pytest.approx(1.0)
 
 
 def test_rain_song_fades_in_and_out_with_the_rain():
