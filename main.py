@@ -23,7 +23,9 @@ ASSET_DIRS = [Path(d) / "assets" for d in (
     Path(__file__).resolve().parent) if d]
 PLAINS_MUSIC = {"day": "Endless_Plains.mp3", "night": "Wildern_night.mp3",
                 "rain": "Serene_Rainfall.mp3", "thunderstorm": "Ominous_Depths.mp3",
-                "cave": "Echoing_Depths.mp3", "menu": "Wildern_menu.mp3"}
+                "cave": "Echoing_Depths.mp3", "menu": "Wildern_menu.mp3",
+                "worlds": "Soft_Horizon.mp3"}
+WORLD_SCREENS = ("create", "load", "edit_world", "confirm_delete")  # these play the "worlds" song
 MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
 SKY = (112, 183, 224)
@@ -1742,11 +1744,11 @@ class Game:
         return self.world.is_underground(int(self.player.x // TILE), int(self.player.y // TILE))
 
     def update_music(self, dt):
-        """Menu, cave, day, night, rain or thunderstorm song, each looping; when it changes, the old song
-        fades out and the new one fades in."""
+        """Play the song for the current screen or place in the world, looping; when it changes, the old
+        song fades out and the new one fades in."""
         if not any(self.music_paths.values()):
             return
-        track, target = "menu", 1.0
+        track, target = ("worlds" if self.state in WORLD_SCREENS else "menu"), 1.0
         if self.in_world():
             track, target = plains_music_mix(self.world_tick, self.world.weather,
                                              self.player_underground())

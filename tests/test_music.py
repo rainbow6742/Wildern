@@ -76,14 +76,29 @@ def smooth(log):
     return all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
 
 
-def test_menu_song_plays_on_the_menu_and_its_screens():
+@pytest.mark.parametrize("song, states", [
+    ("menu", ("menu", "settings", "confirm_exit")),
+    ("worlds", ("create", "load", "edit_world", "confirm_delete")),
+])
+def test_menu_screens_play_their_song(song, states):
     g = main.Game()
-    for state in ("menu", "create", "load", "edit_world", "confirm_delete", "settings"):
+    for state in states:
         g.state = state
         log = step(g, 3)
         assert smooth(log)
-        assert g.music_track == "menu" and g.music_volume == pytest.approx(1.0)
+        assert g.music_track == song and g.music_volume == pytest.approx(1.0)
         assert pygame.mixer.music.get_busy()
+
+
+def test_create_and_load_screens_fade_from_the_menu_song_and_back():
+    for state in ("create", "load"):
+        g = main.Game()
+        step(g, 3)
+        for screen, song in ((state, "worlds"), ("menu", "menu")):
+            g.state = screen
+            log = step(g, 6)
+            assert smooth(log)
+            assert g.music_track == song and g.music_volume == pytest.approx(1.0)
 
 
 def test_menu_song_fades_to_the_world_song_and_back():
