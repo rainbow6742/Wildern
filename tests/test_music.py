@@ -77,7 +77,8 @@ def smooth(log):
 
 
 @pytest.mark.parametrize("song, states", [
-    ("menu", ("menu", "settings", "confirm_exit")),
+    ("menu", ("menu", "confirm_exit")),
+    ("settings", ("settings",)),
     ("worlds", ("create", "load", "edit_world", "confirm_delete")),
 ])
 def test_menu_screens_play_their_song(song, states):
@@ -120,9 +121,9 @@ def test_menu_song_fades_to_the_world_song_and_back():
 def test_world_song_keeps_playing_on_screens_opened_from_pause():
     g = in_world(10)
     step(g, 3)
-    g.settings_return_state = g.exit_return_state = "paused"
+    g.exit_return_state = "paused"
     g.edit_return_state = g.load_return_state = "paused"
-    for state in ("paused", "settings", "confirm_exit", "edit_world", "load", "confirm_delete"):
+    for state in ("paused", "confirm_exit", "edit_world", "load", "confirm_delete"):
         g.state = state
         step(g, 1)
         assert g.music_track == "day" and g.music_volume == pytest.approx(1.0)
@@ -183,3 +184,17 @@ def test_cave_song_replaces_any_song_underground_and_hands_back():
         g.player.y = (g.world.surface[tx] - 1) * main.TILE + 8
         step(g, 6)
         assert g.music_track == before and g.music_volume == pytest.approx(1.0)
+
+
+def test_settings_song_plays_from_the_menu_and_from_pause():
+    for start, song in (("menu", "menu"), ("paused", "day")):
+        g = in_world(10)
+        g.state = start
+        step(g, 3)
+        assert g.music_track == song
+        g.settings_return_state = start
+        for state, expected in (("settings", "settings"), (start, song)):
+            g.state = state
+            log = step(g, 6)
+            assert smooth(log)
+            assert g.music_track == expected and g.music_volume == pytest.approx(1.0)

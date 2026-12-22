@@ -24,7 +24,7 @@ ASSET_DIRS = [Path(d) / "assets" for d in (
 PLAINS_MUSIC = {"day": "Endless_Plains.mp3", "night": "Wildern_night.mp3",
                 "rain": "Serene_Rainfall.mp3", "thunderstorm": "Ominous_Depths.mp3",
                 "cave": "Echoing_Depths.mp3", "menu": "Wildern_menu.mp3",
-                "worlds": "Soft_Horizon.mp3"}
+                "worlds": "Soft_Horizon.mp3", "settings": "Settings_Menu.mp3"}
 WORLD_SCREENS = ("create", "load", "edit_world", "confirm_delete")  # these play the "worlds" song
 MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
@@ -1749,7 +1749,9 @@ class Game:
         if not any(self.music_paths.values()):
             return
         track, target = ("worlds" if self.state in WORLD_SCREENS else "menu"), 1.0
-        if self.in_world():
+        if self.state == "settings":  # also when opened from the pause menu
+            track = "settings"
+        elif self.in_world():
             track, target = plains_music_mix(self.world_tick, self.world.weather,
                                              self.player_underground())
         if self.music_track and self.music_track != track:
