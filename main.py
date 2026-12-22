@@ -21,7 +21,7 @@ ASSET_DIRS = [Path(d) / "assets" for d in (
     getattr(sys, "_MEIPASS", None),
     Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None,
     Path(__file__).resolve().parent) if d]
-PLAINS_MUSIC = {"day": "Wildern.mp3", "night": "Wildern_night.mp3",
+PLAINS_MUSIC = {"day": "Endless_Plains.mp3", "night": "Wildern_night.mp3",
                 "rain": "Serene_Rainfall.mp3", "thunderstorm": "Ominous_Depths.mp3",
                 "cave": "Echoing_Depths.mp3"}
 MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
