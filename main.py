@@ -21,9 +21,11 @@ ASSET_DIRS = [Path(d) / "assets" for d in (
     getattr(sys, "_MEIPASS", None),
     Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else None,
     Path(__file__).resolve().parent) if d]
-PLAINS_MUSIC = {"day": "Wildern.mp3", "night": "Wildern_night.mp3",
+PLAINS_MUSIC = {"day": "Endless_Plains.mp3", "night": "Wildern_night.mp3",
                 "rain": "Serene_Rainfall.mp3", "thunderstorm": "Ominous_Depths.mp3",
-                "cave": "Echoing_Depths.mp3"}
+                "cave": "Echoing_Depths.mp3", "menu": "Wildern_menu.mp3",
+                "worlds": "Soft_Horizon.mp3", "settings": "Settings_Menu.mp3"}
+WORLD_SCREENS = ("create", "load", "edit_world", "confirm_delete")  # these play the "worlds" song
 MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
 SKY = (112, 183, 224)
@@ -1724,13 +1726,17 @@ class Game:
             self.music_paths = {}
 
     def in_world(self):
-        if self.state in ("playing", "paused"):
-            return True
-        if self.state == "settings":
-            return self.settings_return_state == "paused"
-        if self.state == "confirm_exit":
-            return self.exit_return_state == "paused"
-        return False
+        """Whether a world is open, also behind a screen that was opened from the pause menu."""
+        state = self.state
+        if state == "settings":
+            state = self.settings_return_state
+        elif state == "confirm_exit":
+            state = self.exit_return_state
+        elif state == "edit_world":
+            state = self.edit_return_state
+        if state in ("load", "confirm_delete"):
+            state = self.load_return_state
+        return state in ("playing", "paused")
 
     def player_underground(self):
         if not self.player:
@@ -1738,12 +1744,14 @@ class Game:
         return self.world.is_underground(int(self.player.x // TILE), int(self.player.y // TILE))
 
     def update_music(self, dt):
-        """Cave, day, night, rain or thunderstorm song, each looping; when it changes, the old song fades out
-        and the new one fades in."""
+        """Play the song for the current screen or place in the world, looping; when it changes, the old
+        song fades out and the new one fades in."""
         if not any(self.music_paths.values()):
             return
-        track, target = None, 0.0
-        if self.in_world():
+        track, target = ("worlds" if self.state in WORLD_SCREENS else "menu"), 1.0
+        if self.state == "settings":  # also when opened from the pause menu
+            track = "settings"
+        elif self.in_world():
             track, target = plains_music_mix(self.world_tick, self.world.weather,
                                              self.player_underground())
         if self.music_track and self.music_track != track:
