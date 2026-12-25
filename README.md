@@ -15,10 +15,11 @@ To package it as a Windows app:
 
 ```powershell
 py -3.12 -m pip install pyinstaller
-py -3.12 -m PyInstaller --onefile --windowed --add-data "assets;assets" main.py
+py -3.12 build.py
 ```
 
-The executable is created at `dist\main.exe`.
+This creates `Wildern.exe` in the project folder, with the music built in, so the
+file can be shared on its own. On Linux, `python build.py` creates `dist/Wildern`.
 
 Linux:
 
