@@ -104,6 +104,12 @@ World creation and world settings include a Keep Inventory on Death option;
 when disabled, death clears carried items and the hotbar. Older saves are updated to include the central
 lava vent.
 
+Snow biomes appear along the way as you explore, with snow blocks on the
+ground, snow-capped trees, and ice over lakes and rivers. Snow and ice can be
+mined by hand, collected, and placed. It snows there only while the world has rain or a thunderstorm; the rest
+of the world gets rain as usual. Worlds saved before snow biomes were added keep
+their explored terrain and get snow biomes in newly generated sections.
+
 In the Worlds menu, select a save to play, edit its name/difficulty/hunger,
 or delete it after confirmation. The pause menu can also edit the current world
 or load another saved world. The terrain is preserved when settings change.

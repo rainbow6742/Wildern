@@ -32,6 +32,8 @@ SKY = (112, 183, 224)
 WEATHER_SKY = {"rain": (128, 136, 146), "thunderstorm": (84, 90, 99)}
 COLORS = {
     "grass": (82, 143, 55),
+    "snow": (226, 236, 244),
+    "ice": (150, 205, 235),
     "dirt": (125, 83, 48),
     "stone": (118, 122, 127),
     "deepslate": (65, 72, 81),
@@ -67,7 +69,7 @@ COLORS = {
     "larom": (212, 81, 49),
 }
 ITEMS = (
-    "dirt", "stone", "deepslate", "sand", "wood", "leaf", "coal",
+    "dirt", "stone", "deepslate", "sand", "snow", "ice", "wood", "leaf", "coal",
     "copper", "iron", "diamond", "planks", "stick", "workbench",
     "torch", "bed", "apple", "slime", "rotten_flesh", "wood_pickaxe",
     "stone_pickaxe", "iron_pickaxe", "wood_armor", "stone_armor",
@@ -75,6 +77,7 @@ ITEMS = (
 )
 ITEM_SLOT_LABELS = {
     "dirt": "Dirt", "stone": "Stone", "deepslate": "Slate", "sand": "Sand",
+    "snow": "Snow", "ice": "Ice",
     "wood": "Wood", "leaf": "Leaves", "coal": "Coal", "copper": "Copper",
     "iron": "Iron", "diamond": "Diamond", "planks": "Planks", "stick": "Sticks",
     "workbench": "Bench", "torch": "Torch", "bed": "Bed", "apple": "Apple",
@@ -89,6 +92,8 @@ ITEM_DESCRIPTIONS = {
     "stone": "A sturdy block; mine it with a pickaxe.",
     "deepslate": "A deep underground building block.",
     "sand": "A loose block that falls when unsupported.",
+    "snow": "A soft block that covers snowy land.",
+    "ice": "Frozen water from snowy lakes and rivers.",
     "wood": "Tree logs used to craft planks.",
     "leaf": "Tree foliage that decays without nearby wood.",
     "coal": "Ore used for torches and fuel.",
@@ -148,8 +153,10 @@ ARMOR_PROTECTION = {
     "wood_armor": 0.10, "stone_armor": 0.20,
     "iron_armor": 0.35, "diamond_armor": 0.50,
 }
+BIOMES = ("plains", "snow")
+SURFACE_TILES = ("grass", "sand", "snow", "ice")
 SOLID_TILES = {
-    "grass", "dirt", "stone", "deepslate", "sand", "bedrock",
+    "grass", "dirt", "stone", "deepslate", "sand", "snow", "ice", "bedrock",
     "coal", "iron", "copper", "diamond", "planks", "workbench", "bed",
 }
 ORE_TILES = ("coal", "iron", "copper", "diamond")
@@ -354,6 +361,7 @@ class World:
         self.width = WORLD_W
         self.tiles = []
         self.surface = []
+        self.biomes = []
         self.backgrounds = {}
         self.water_flow = {}
         self.lava_flow = {}
@@ -383,6 +391,29 @@ class World:
     def sky_surface(self, tx):
         return next((y for y, tile in enumerate(self.tiles[tx])
                      if tile in SOLID_TILES), WORLD_H)
+
+    def is_snowy(self, tx):
+        return 0 <= tx < self.width and self.biomes[tx] == "snow"
+
+    def _generate_biomes(self):
+        """One snowy stretch per 300 columns, kept clear of the section edges so that
+        the spawn point and the seams between sections are always plains."""
+        self.biomes = ["plains"] * self.width
+        for segment in range((self.width + 299) // 300):
+            rng = random.Random(self.seed + 640007 + segment * 104729)
+            length = rng.randint(70, 120)
+            start = segment * 300 + rng.randint(40, 260 - length)
+            for x in range(start, min(self.width, start + length)):
+                self.biomes[x] = "snow"
+
+    def _cover_with_snow(self):
+        for x, column in enumerate(self.tiles):
+            if not self.is_snowy(x):
+                continue
+            top = next((y for y, tile in enumerate(column)
+                        if tile not in (None, "wood", "leaf")), None)
+            if top is not None and column[top] in ("grass", "water"):
+                column[top] = "snow" if column[top] == "grass" else "ice"
 
     def generate(self, width=None):
         self.width = width or self.width
@@ -424,6 +455,8 @@ class World:
         self._flatten_water_shores(shore_ground_surface)
         for x in range(self.width):
             self.tiles[x][WORLD_H - 1] = "bedrock"
+        self._generate_biomes()
+        self._cover_with_snow()
 
     def _generate_water(self, surface):
         ground_surface = surface.copy()
@@ -775,6 +808,7 @@ class World:
         previous_width = self.width
         previous_tiles = self.tiles
         previous_surface = self.surface
+        previous_biomes = self.biomes
         previous_backgrounds = self.backgrounds.copy()
         previous_water_flow = self.water_flow.copy()
         previous_lava_flow = self.lava_flow.copy()
@@ -782,6 +816,7 @@ class World:
         self.generate(width)
         self.tiles[:previous_width] = previous_tiles
         self.surface[:previous_width] = previous_surface
+        self.biomes[:previous_width] = previous_biomes
         self.backgrounds.update(previous_backgrounds)
         self.water_flow.update(previous_water_flow)
         self.lava_flow.update(previous_lava_flow)
@@ -797,6 +832,7 @@ class World:
         segment.generate(columns)
         self.tiles = segment.tiles + self.tiles
         self.surface = segment.surface + self.surface
+        self.biomes = segment.biomes + self.biomes
         self.backgrounds = segment.backgrounds | {
             (x + columns, y): background
             for (x, y), background in self.backgrounds.items()
@@ -864,6 +900,7 @@ class World:
             "width": self.width,
             "tiles": self.tiles,
             "surface": self.surface,
+            "biomes": self.biomes,
             "backgrounds": [
                 [x, y, background]
                 for (x, y), background in self.backgrounds.items()
@@ -936,6 +973,14 @@ class World:
                     world.tiles[x][y] = tile
             for x in range(world.width):
                 world.tiles[x][WORLD_H - 1] = "bedrock"
+        saved_biomes = data.get("biomes")
+        if (isinstance(saved_biomes, list) and len(saved_biomes) == world.width
+                and all(biome in BIOMES for biome in saved_biomes)):
+            world.biomes = saved_biomes
+        else:
+            # Saves from before biomes: explored terrain stays plains.
+            explored = min(len(saved_tiles), world.width)
+            world.biomes[:explored] = ["plains"] * explored
         world.backgrounds = {}
         for entry in data.get("backgrounds", []):
             if (isinstance(entry, list) and len(entry) == 3
@@ -1608,7 +1653,7 @@ class Game:
             for _ in range(7 if self.difficulty == "Normal" else 12):
                 tx = rng.randrange(12, self.world.width - 12)
                 ground_y = next((y for y in range(WORLD_H)
-                                 if self.world.get(tx, y) in ("grass", "sand")), 24)
+                                 if self.world.get(tx, y) in SURFACE_TILES), 24)
                 self.slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22,
                                          self.difficulty))
         self.refresh_hotbar()
@@ -1710,7 +1755,7 @@ class Game:
                 tx = rng.randrange(12, columns - 12)
                 ground_y = next(
                     (y for y in range(WORLD_H)
-                     if self.world.get(tx, y) == "grass"), 24)
+                     if self.world.get(tx, y) in SURFACE_TILES), 24)
                 self.slimes.append(Slime(tx * TILE + 16,
                                          ground_y * TILE - 22,
                                          self.difficulty))
@@ -1832,12 +1877,16 @@ class Game:
             shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
             shade.fill((13, 22, 43, 90))
             self.screen.blit(shade, (0, 0))
+        # Whatever falls as rain elsewhere falls as snow in the snow biome.
         first = max(0, int(self.camera_x // TILE))
         last = min(self.world.width, int((self.camera_x + WIDTH) // TILE) + 1)
         for tx in range(first, last):
             ground = self.world.sky_surface(tx) * TILE - self.camera_y
             limit = min(HEIGHT, int(ground))
             if limit <= 0:
+                continue
+            if self.world.is_snowy(tx):
+                self.draw_snow_column(tx, limit)
                 continue
             for drop in range(3):
                 x = int(tx * TILE + 4 + drop * 10 - self.camera_x)
@@ -1856,6 +1905,20 @@ class Game:
             if len(points) > 1:
                 pygame.draw.lines(self.screen, (159, 196, 255), False, points, 5)
                 pygame.draw.lines(self.screen, (248, 252, 255), False, points, 2)
+
+    def draw_snow_column(self, tx, limit):
+        for flake in range(3):
+            phase = random.Random(tx * 3 + flake).randrange(9600)  # scattered, but steady
+            sway = round(math.sin(self.world_tick * 1.5 + phase) * 3)
+            x = int(tx * TILE + 4 + flake * 10 + sway - self.camera_x)
+            size = 2 + (tx + flake) % 3
+            speed = 55 + flake * 15
+            offset = int(self.world_tick * speed + phase - self.camera_y) % 96
+            for y in range(offset - 96, limit, 96):
+                top, bottom = max(0, y), min(limit, y + size)
+                if bottom > top:
+                    pygame.draw.rect(self.screen, (244, 249, 255),
+                                     (x, top, size, bottom - top))
 
     def spawn_environment_mobs(self, dt):
         self.aquatic_spawn_timer += dt
@@ -1882,7 +1945,7 @@ class Game:
                             continue
                         ground_y = next(
                             (y for y in range(WORLD_H)
-                             if self.world.get(tx, y) in ("grass", "sand")), None)
+                             if self.world.get(tx, y) in SURFACE_TILES), None)
                         if ground_y is not None and not any(
                             zombie.x == tx * TILE + 16 for zombie in self.zombies
                         ):
@@ -2166,7 +2229,7 @@ class Game:
                     for _ in range(7 if self.difficulty == "Normal" else 12):
                         tx = rng.randrange(12, self.world.width - 12)
                         ground_y = next((y for y in range(WORLD_H)
-                                         if self.world.get(tx, y) in ("grass", "sand")), 24)
+                                         if self.world.get(tx, y) in SURFACE_TILES), 24)
                         self.slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22,
                                                  self.difficulty))
             self.message = f"Saved settings for {name}"
@@ -2188,12 +2251,12 @@ class Game:
         rng = random.Random(self.menu_world.seed + 7)
         for _ in range(3):
             tx = rng.randrange(15, self.menu_world.width - 15)
-            ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in ("grass", "sand")), 24)
+            ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in SURFACE_TILES), 24)
             self.menu_slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22, "Normal"))
 
         for _ in range(4):
             tx = rng.randrange(15, self.menu_world.width - 15)
-            ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in ("grass", "sand")), 24)
+            ground_y = next((y for y in range(WORLD_H) if self.menu_world.get(tx, y) in SURFACE_TILES), 24)
 
         for _ in range(3):
             tx = rng.randrange(15, self.menu_world.width - 15)
@@ -2553,6 +2616,16 @@ class Game:
                 pygame.draw.rect(self.screen, color, rect)
                 if tile == "grass":
                     pygame.draw.rect(self.screen, (105, 176, 70), (sx, sy, TILE, 6))
+                elif tile == "snow":
+                    pygame.draw.rect(self.screen, (250, 253, 255), (sx, sy, TILE, 8))
+                    pygame.draw.rect(self.screen, (201, 216, 230), (sx + 6, sy + 15, 5, 4))
+                    pygame.draw.rect(self.screen, (201, 216, 230), (sx + 19, sy + 22, 6, 4))
+                elif tile == "ice":
+                    pygame.draw.rect(self.screen, (196, 231, 248), (sx, sy, TILE, 5))
+                    pygame.draw.line(self.screen, (222, 244, 254),
+                                     (sx + 6, sy + 19), (sx + 14, sy + 11), 2)
+                    pygame.draw.line(self.screen, (110, 172, 212),
+                                     (sx + 17, sy + 26), (sx + 26, sy + 17), 2)
                 elif tile == "dirt":
                     pygame.draw.rect(self.screen, (95, 63, 38), (sx + 7, sy + 9, 5, 5))
                 elif tile == "stone":
@@ -2561,6 +2634,8 @@ class Game:
                     pygame.draw.line(self.screen, (92, 59, 34), (sx + 8, sy), (sx + 8, sy + TILE), 3)
                 elif tile == "leaf":
                     pygame.draw.circle(self.screen, (76, 145, 67), (sx + 16, sy + 16), 7)
+                    if self.world.is_snowy(tx) and self.world.get(tx, ty - 1) is None:
+                        pygame.draw.rect(self.screen, (250, 253, 255), (sx, sy, TILE, 8))
                 elif tile in ORE_TILES:
                     for ox, oy in ((8, 9), (21, 21), (15, 13)):
                         pygame.draw.circle(self.screen, COLORS[tile], (sx + ox, sy + oy), 4)
@@ -2880,7 +2955,7 @@ class Game:
             for ox, oy in ((8, 8), (17, 10), (12, 17), (19, 19)):
                 pygame.draw.circle(self.screen, detail,
                                    (icon.left + ox, icon.top + oy), 2)
-        elif item in ("stone", "deepslate", "dirt", "sand"):
+        elif item in ("stone", "deepslate", "dirt", "sand", "snow", "ice"):
             pygame.draw.line(self.screen, detail, (icon.left + 5, icon.top + 8),
                              (icon.right - 5, icon.top + 8), 2)
             pygame.draw.line(self.screen, shadow, (icon.left + 5, icon.bottom - 8),
@@ -3229,7 +3304,7 @@ class Game:
             return
         if place:
             tile = self.player.selected
-            placeable = {"dirt", "stone", "deepslate", "wood", "leaf", "sand",
+            placeable = {"dirt", "stone", "deepslate", "wood", "leaf", "sand", "snow", "ice",
                          "planks", "workbench", "torch", "bed"}
             destination = self.world.get(tx, ty)
             if (tile in placeable and self.player.inventory[tile] > 0
@@ -3284,6 +3359,7 @@ class Game:
     def mining_time(self, tile):
         hardness = {
             "grass": 0.32, "dirt": 0.32, "sand": 0.24, "leaf": 0,
+            "snow": 0.24, "ice": 0.6,
             "wood": 1.0, "planks": 0.55, "workbench": 0.75, "bed": 0.45,
             "stone": 1.35, "deepslate": 2.2, "coal": 1.4, "copper": 1.75,
             "iron": 1.85, "diamond": 2.6, "torch": 0.1,
@@ -3721,7 +3797,7 @@ class Game:
                         for _ in range(3):
                             tx = rng.randrange(old_width + 12, self.world.width - 12)
                             ground_y = next((y for y in range(WORLD_H)
-                                             if self.world.get(tx, y) == "grass"), 24)
+                                             if self.world.get(tx, y) in SURFACE_TILES), 24)
                             self.slimes.append(Slime(tx * TILE + 16,
                                                      ground_y * TILE - 22,
                                                      self.difficulty))
