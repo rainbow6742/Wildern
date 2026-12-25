@@ -11,8 +11,11 @@ from pathlib import Path
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import main
-pygame = main.pygame
+import pygame
+
+from wildern.game import Game
+from wildern.settings import HEIGHT, WIDTH
+
 HAS_DISPLAY = os.environ["SDL_VIDEODRIVER"] != "dummy"
 
 
@@ -26,15 +29,15 @@ def window_id():
 
 
 def test_window_has_maximize():
-    g = main.Game()
-    assert g.screen.get_size() == (main.WIDTH, main.HEIGHT)
+    g = Game()
+    assert g.screen.get_size() == (WIDTH, HEIGHT)
     if HAS_DISPLAY:
         assert g.scaled
         assert g.screen.get_flags() & pygame.RESIZABLE
 
 
 def test_f4_toggles_fullscreen_on_same_window():
-    g = main.Game()
+    g = Game()
     g.setup_buttons()
     before = window_id()
     assert g.handle_global_key(key(pygame.K_F4))
@@ -44,16 +47,16 @@ def test_f4_toggles_fullscreen_on_same_window():
     assert g.fullscreen
     assert window_id() == before, "F4 must not close and reopen the window"
     assert g.screen is pygame.display.get_surface()
-    assert g.screen.get_size() == (main.WIDTH, main.HEIGHT)
+    assert g.screen.get_size() == (WIDTH, HEIGHT)
     g.draw_menu()
     assert g.handle_global_key(key(pygame.K_F4))
     assert not g.fullscreen
     assert window_id() == before
-    assert g.screen.get_size() == (main.WIDTH, main.HEIGHT)
+    assert g.screen.get_size() == (WIDTH, HEIGHT)
 
 
 def test_alt_f4_and_other_keys_untouched():
-    g = main.Game()
+    g = Game()
     assert not g.handle_global_key(key(pygame.K_F4, pygame.KMOD_LALT))
     assert not g.handle_global_key(key(pygame.K_F5))
     assert not g.fullscreen

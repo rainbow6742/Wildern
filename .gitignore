@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Local saves
+/worlds/
+
+# PyInstaller output
+/build/
+/dist/
+*.spec
