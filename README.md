@@ -27,6 +27,33 @@ cd /root/wildern
 .venv/bin/python main.py
 ```
 
+## Code layout
+
+`main.py` only starts the game; the code lives in the `wildern` package.
+
+| Path | What is in it |
+| --- | --- |
+| `wildern/settings.py` | Tuning values: sizes, timings, rates |
+| `wildern/blocks.py` | Blocks, items, tools and recipes |
+| `wildern/paths.py` | Where saves and assets are found |
+| `wildern/ui.py`, `wildern/utils.py` | Pixel font and buttons; small helpers |
+| `wildern/world/` | `World`: `generation`, `simulation` (fluids, sand, leaves), `storage` (saves) |
+| `wildern/entities/` | The player and the mobs |
+| `wildern/game/` | `Game`: `game.py` has start-up and the main loop, with one module per feature (`menus`, `controls`, `mining`, `combat`, `weather`, `rendering`, `hud`, ...) |
+
+`World` and `Game` are assembled from one mixin class per module.
+
+To add a block, list it in `blocks.py` (colour, item, description, solidity), give
+it a mining time in `game/mining.py` (and add it to `placeable` there), and draw
+its details in `game/rendering.py`.
+
+Run the tests with:
+
+```bash
+python -m pip install pytest
+python -m pytest tests
+```
+
 ## Controls
 
 - Move: A/D or arrow keys
@@ -103,6 +130,12 @@ drowning at 8 HP/s, with an underwater warning and a numbered damage counter.
 World creation and world settings include a Keep Inventory on Death option;
 when disabled, death clears carried items and the hotbar. Older saves are updated to include the central
 lava vent.
+
+Snow biomes appear along the way as you explore, with snow blocks on the
+ground, snow-capped trees, and ice over lakes and rivers. Snow and ice can be
+mined by hand, collected, and placed. It snows there only while the world has rain or a thunderstorm; the rest
+of the world gets rain as usual. Worlds saved before snow biomes were added keep
+their explored terrain and get snow biomes in newly generated sections.
 
 In the Worlds menu, select a save to play, edit its name/difficulty/hunger,
 or delete it after confirmation. The pause menu can also edit the current world

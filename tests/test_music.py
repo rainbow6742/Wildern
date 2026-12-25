@@ -6,9 +6,16 @@ from pathlib import Path
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import main
+import pygame
 import pytest
-pygame = main.pygame
+
+from wildern.entities.player import CHARACTERS, Player
+from wildern.game import Game
+from wildern.game.music import MUSIC_FADE_SPEED, PLAINS_MUSIC, plains_music_mix
+from wildern.paths import ROOT_DIR, find_asset
+from wildern.settings import DAY_CYCLE_LENGTH, DAY_LENGTH, NIGHT_LENGTH, NIGHT_START, TILE, WORLD_H
+from wildern.world import World
+
 DT = 0.05
 
 
@@ -22,8 +29,8 @@ def step(game, seconds):
 
 
 def in_world(at_tick):
-    g = main.Game()
-    g.world = main.World("music-test")
+    g = Game()
+    g.world = World("music-test")
     g.world.weather = "clear"
     g.state = "playing"
     g.world_tick = at_tick
@@ -31,17 +38,17 @@ def in_world(at_tick):
 
 
 def test_both_songs_ship_in_assets():
-    assets = Path(main.__file__).resolve().parent / "assets"
-    for name in main.PLAINS_MUSIC.values():
-        assert main.find_asset(name) == assets / name
+    assets = ROOT_DIR / "assets"
+    for name in PLAINS_MUSIC.values():
+        assert find_asset(name) == assets / name
 
 
 def test_mix_follows_day_and_night():
-    assert main.plains_music_mix(10) == ("day", 1.0)
-    assert main.plains_music_mix(main.DAY_LENGTH - 6)[0] == "day"
-    assert main.plains_music_mix(main.DAY_LENGTH - 2)[0] == "night"
-    assert main.plains_music_mix(main.NIGHT_START + 10) == ("night", 1.0)
-    assert main.plains_music_mix(main.DAY_CYCLE_LENGTH + 10) == ("day", 1.0)
+    assert plains_music_mix(10) == ("day", 1.0)
+    assert plains_music_mix(DAY_LENGTH - 6)[0] == "day"
+    assert plains_music_mix(DAY_LENGTH - 2)[0] == "night"
+    assert plains_music_mix(NIGHT_START + 10) == ("night", 1.0)
+    assert plains_music_mix(DAY_CYCLE_LENGTH + 10) == ("day", 1.0)
 
 
 def test_day_song_plays_by_day():
@@ -52,12 +59,12 @@ def test_day_song_plays_by_day():
 
 
 def test_dusk_hands_over_to_night_song_smoothly():
-    g = in_world(main.DAY_LENGTH - 12)
+    g = in_world(DAY_LENGTH - 12)
     step(g, 4)
     log = step(g, 12)
     tracks = [t for t, _ in log]
     assert tracks[0] == "day" and tracks[-1] == "night"
-    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert all(abs(b[1] - a[1]) <= MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
     switch = next(i for i, (t, _) in enumerate(log) if t == "night")
     assert log[switch - 1][1] <= 0.05 and log[switch][1] <= 0.05  # silent at the swap
     assert log[-1][1] == pytest.approx(1.0)
@@ -65,15 +72,15 @@ def test_dusk_hands_over_to_night_song_smoothly():
 
 
 def test_dawn_hands_back_to_day_song():
-    g = in_world(main.NIGHT_START + 20)
+    g = in_world(NIGHT_START + 20)
     step(g, 3)
     assert g.music_track == "night"
-    step(g, main.NIGHT_LENGTH - 23 + 10)
+    step(g, NIGHT_LENGTH - 23 + 10)
     assert g.music_track == "day" and g.music_volume == pytest.approx(1.0)
 
 
 def smooth(log):
-    return all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    return all(abs(b[1] - a[1]) <= MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
 
 
 @pytest.mark.parametrize("song, states", [
@@ -82,7 +89,7 @@ def smooth(log):
     ("worlds", ("create", "load", "edit_world", "confirm_delete")),
 ])
 def test_menu_screens_play_their_song(song, states):
-    g = main.Game()
+    g = Game()
     for state in states:
         g.state = state
         log = step(g, 3)
@@ -93,7 +100,7 @@ def test_menu_screens_play_their_song(song, states):
 
 def test_create_and_load_screens_fade_from_the_menu_song_and_back():
     for state in ("create", "load"):
-        g = main.Game()
+        g = Game()
         step(g, 3)
         for screen, song in ((state, "worlds"), ("menu", "menu")):
             g.state = screen
@@ -103,9 +110,9 @@ def test_create_and_load_screens_fade_from_the_menu_song_and_back():
 
 
 def test_menu_song_fades_to_the_world_song_and_back():
-    g = main.Game()
+    g = Game()
     step(g, 3)
-    g.world = main.World("music-test")
+    g.world = World("music-test")
     g.world.weather = "clear"
     g.world_tick = 10
     g.state = "playing"
@@ -135,13 +142,13 @@ def test_rain_song_fades_in_and_out_with_the_rain():
     assert g.music_track == "day"
     g.world.weather = "rain"
     log = step(g, 6)
-    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert all(abs(b[1] - a[1]) <= MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
     assert g.music_track == "rain" and g.music_volume == pytest.approx(1.0)
-    step(g, main.NIGHT_START + 20 - g.world_tick)  # rain lasts into the night: same song
+    step(g, NIGHT_START + 20 - g.world_tick)  # rain lasts into the night: same song
     assert g.music_track == "rain"
     g.world.weather = "clear"
     log = step(g, 6)
-    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert all(abs(b[1] - a[1]) <= MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
     assert g.music_track == "night" and g.music_volume == pytest.approx(1.0)
 
 
@@ -150,7 +157,7 @@ def test_thunderstorm_song_fades_in_and_out_with_the_storm():
     step(g, 3)
     g.world.weather = "thunderstorm"
     log = step(g, 6)
-    assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+    assert all(abs(b[1] - a[1]) <= MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
     assert g.music_track == "thunderstorm" and g.music_volume == pytest.approx(1.0)
     g.world.weather = "clear"
     step(g, 6)
@@ -159,29 +166,29 @@ def test_thunderstorm_song_fades_in_and_out_with_the_storm():
 
 
 def test_underground_is_below_ground_level():
-    w = main.World("cave-test")
+    w = World("cave-test")
     tx = 300
     assert not w.is_underground(tx, w.surface[tx] - 1)  # standing on the grass
     assert w.is_underground(tx, w.surface[tx] + 2)  # in a hole or tunnel
-    assert w.is_underground(tx, main.WORLD_H - 3)  # deep caves
+    assert w.is_underground(tx, WORLD_H - 3)  # deep caves
 
 
 def test_cave_song_replaces_any_song_underground_and_hands_back():
     for weather, tick in (("clear", 50), ("rain", 50), ("thunderstorm", 50),
-                          ("clear", main.NIGHT_START + 20)):
+                          ("clear", NIGHT_START + 20)):
         g = in_world(tick)
-        g.player = main.Player(g.world, main.CHARACTERS[0])
+        g.player = Player(g.world, CHARACTERS[0])
         g.world.weather = weather
         tx = 300
-        g.player.x, g.player.y = tx * main.TILE + 16, (g.world.surface[tx] - 1) * main.TILE + 8
+        g.player.x, g.player.y = tx * TILE + 16, (g.world.surface[tx] - 1) * TILE + 8
         step(g, 3)
         before = g.music_track
         assert before != "cave"
-        g.player.y = (g.world.surface[tx] + 3) * main.TILE + 16
+        g.player.y = (g.world.surface[tx] + 3) * TILE + 16
         log = step(g, 6)
-        assert all(abs(b[1] - a[1]) <= main.MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
+        assert all(abs(b[1] - a[1]) <= MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
         assert g.music_track == "cave" and g.music_volume == pytest.approx(1.0)
-        g.player.y = (g.world.surface[tx] - 1) * main.TILE + 8
+        g.player.y = (g.world.surface[tx] - 1) * TILE + 8
         step(g, 6)
         assert g.music_track == before and g.music_volume == pytest.approx(1.0)
 
