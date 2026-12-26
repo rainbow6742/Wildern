@@ -16,6 +16,11 @@ from wildern.utils import clamp
 
 
 class HudMixin:
+    def notify(self, text, seconds=2):
+        """Show a message at the top of the screen for a while."""
+        self.message = text
+        self.message_timer = seconds
+
     def item_icon(self, item, rect, muted=False):
         if not item:
             return
@@ -117,6 +122,15 @@ class HudMixin:
                 self.screen.blit(count, (rect.right - count.get_width() - 3,
                                          rect.bottom - count.get_height() - 1))
 
+    def draw_crosshair(self):
+        if self.inventory_open:
+            return
+        for width, color in ((4, (30, 34, 36)), (2, (244, 247, 242))):
+            for size in ((14 + width, width), (width, 14 + width)):
+                bar = pygame.Rect((0, 0), size)
+                bar.center = WIDTH // 2, HEIGHT // 2
+                pygame.draw.rect(self.screen, color, bar)
+
     def draw_hud(self):
         if self.state != "playing":
             return
@@ -197,6 +211,7 @@ class HudMixin:
         self.screen.blit(self.small.render(status_text, True, (242, 240, 218)),
                          (43, 95))
         self.draw_hotbar()
+        self.draw_crosshair()
         selected_name = self.player.selected.replace("_", " ").title() if self.player.selected else "Empty slot"
         selected_label = self.small.render(selected_name, True, (248, 241, 216))
         self.screen.blit(selected_label, selected_label.get_rect(
@@ -223,7 +238,7 @@ class HudMixin:
 
         self.screen.blit(self.small.render("ITEM SLOTS", True, (219, 228, 213)), (100, 119))
         slot_size, column_gap, row_gap, columns = 52, 8, 4, 6
-        mouse_pos = tuple(map(int, self.screen_to_canvas(pygame.mouse.get_pos())))
+        mouse_pos = pygame.mouse.get_pos()
         hovered_item = None
         for index, item in enumerate(ITEMS):
             x = 100 + (index % columns) * (slot_size + column_gap)

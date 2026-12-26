@@ -1,13 +1,15 @@
 # Wildern
 
-A small 2.5D block-building survival game made with Python and Pygame.
+A small first-person block-building survival game made with Python, Pygame and OpenGL.
+The world is 2.5D: real 3D blocks in a valley that is 64 blocks deep and goes on without
+end to the left and right.
 
 ## Run
 
 Windows (Python 3.12):
 
 ```powershell
-py -3.12 -m pip install pygame
+py -3.12 -m pip install -r requirements.txt
 py -3.12 main.py
 ```
 
@@ -25,6 +27,8 @@ GitHub also builds `Wildern.exe` on every push. The newest build of `main` can b
 downloaded from the [latest release](https://github.com/rainbow6742/Wildern/releases/latest);
 builds of other branches are under Artifacts in their run on the Actions tab.
 
+The game needs a graphics driver with OpenGL 3.3 or newer.
+
 Linux:
 
 ```bash
@@ -41,55 +45,61 @@ cd /root/wildern
 | `wildern/settings.py` | Tuning values: sizes, timings, rates |
 | `wildern/blocks.py` | Blocks, items, tools and recipes |
 | `wildern/paths.py` | Where saves and assets are found |
-| `wildern/ui.py`, `wildern/utils.py` | Pixel font and buttons; small helpers |
+| `wildern/ui.py`, `wildern/utils.py` | Pixel font, buttons, slider and scrolling pages; small helpers |
 | `wildern/world/` | `World`: `generation`, `simulation` (fluids, sand, leaves), `storage` (saves) |
-| `wildern/entities/` | The player and the mobs |
+| `wildern/entities/` | The player and the mobs; `physics` has collisions and rays |
+| `wildern/render/` | Draws a `Scene` with OpenGL: `textures` and `meshing` (blocks), `models` (creatures), `sky`, `camera`, `renderer` |
 | `wildern/game/` | `Game`: `game.py` has start-up and the main loop, with one module per feature (`menus`, `controls`, `mining`, `combat`, `weather`, `rendering`, `hud`, ...) |
 
 `World` and `Game` are assembled from one mixin class per module.
 
-To add a block, list it in `blocks.py` (colour, item, description, solidity), give
-it a mining time in `game/mining.py` (and add it to `placeable` there), and draw
-its details in `game/rendering.py`.
+Positions are (x, y, z) with y pointing down: blocks in the world, and 32 pixels per block
+for everything that moves. Only `wildern/render/` turns y around to point up.
+
+To add a block, list it in `blocks.py` (`BLOCKS`, colour, solidity, mining time, and the item
+with its description; add it to `PLACEABLE_ITEMS` if it can be placed), and paint its
+texture in `render/textures.py`.
 
 Run the tests with:
 
 ```bash
-python -m pip install pytest
+python -m pip install -r requirements.txt pytest
 python -m pytest tests
 ```
 
 ## Controls
 
-- Move: A/D or arrow keys
-- Jump: W, Up arrow, or Space
-- Swim downward faster: hold S or Down arrow in water or lava
-- Look left/right: Q/E; hold Shift with Q or E to recenter
-- Settings (main menu or pause menu): choose left, normal, or right view,
-  adjust zoom, and toggle clouds on or off
-- Mine: hold the left mouse button to mine within five blocks; walls are mined
-  first, so you cannot mine through them
-- Place: right mouse button
-- Hold F to keep attacking; click a nearby mob to strike it
+- Move: W, A, S, D or the arrow keys
+- Look around: mouse, or hold Q/E to turn left/right
+- Jump: Space; hold it to swim up
+- Swim downward faster: hold Shift in water or lava
+- Mine: hold the left mouse button on the outlined block, up to five blocks away
+- Place: right mouse button, against the block you look at
+- Attack: click a mob in front of you, or hold F to keep attacking
+- Settings (main menu or pause menu): scroll with the mouse wheel. The perspective slider
+  goes from 1.00 (closest) to 0.50; lower values show more, and 0.50 is third person.
+  Clouds can be turned on or off
 - Open inventory and hand-crafting: I
 - Place a workbench, stand nearby, then press Enter for workbench recipes; press Enter again to close
 - Pause / resume: Escape
 - Eat an apple: Enter (or R when not near a workbench)
-- Choose hotbar slot: number keys 1-9 or click a slot
+- Choose hotbar slot: number keys 1-9 or the mouse wheel
 - Save: F5
 - Fullscreen on/off: F4 (Fn+F4 on most laptops)
-- Click a placed bed to set your respawn point; use one at night to skip to sunrise
+- Right-click a placed bed to set your respawn point; use one at night to skip to sunrise
 - Pause menu: Save & Exit saves before closing; Exit asks whether to discard unsaved changes
 
 Worlds have caves, underground coal/iron/copper/diamond, lakes and rivers,
-deep slate, and an unbreakable bedrock floor. Trees and leaves are mineable
-but walk-through. Normal and Hard worlds contain hopping hostile slimes; zombies
+deep slate, and an unbreakable bedrock floor. Trees and leaves are solid
+and mineable. Normal and Hard worlds contain hopping hostile slimes; zombies
 appear only at night. A day/night cycle shows the sun during the day and the moon
 and stars at night, with four minutes each of day and night. Passive fish and
 squid can appear in water at any time, and can be attacked along with the
 hostile mobs. Slimes have 3-4 HP, zombies 4-5, fish and squid 2, and Laroms 5.
-The player, mobs, and flowers use blocky square shapes, and menus and HUD text
-use a crisp 5x7 block-glyph font. The player animates while walking, and falling
+The player and mobs are 3D figures made of pixelated boxes, and flowers are a stem with
+petals, a fifth of a block tall. Cracks show on all six sides of a block while it is mined,
+except on blocks that break instantly. Menus and HUD text use a crisp 5x7 block-glyph
+font. The player animates while walking, and falling
 is slowed in water and lava. Daylight fades gradually into night and back again.
 Damaged mobs show a health bar; it is hidden while they are at full health.
 The inventory begins empty and has a fixed icon-only slot for every item.
@@ -109,11 +119,8 @@ Torches, tools, armor, and beds are craftable at a workbench. The world has no
 horizontal border and generates new sections as you explore in either
 direction, with gradual terrain at generated edges. Falls of 12 blocks
 or more cause damage; death returns you to your placed bed or original spawn.
-Clouds can be toggled in Settings, and the sun and moon are larger. The natural
-cave backdrop starts five blocks below the surface. Breaking dirt or grass
-leaves a dirt background; breaking stone or ore
-reveals a cave background. Lakes are at least four blocks deep, and river
-channels are carved into the terrain with sandy banks.
+Clouds can be toggled in Settings, and the sun and moon are larger.
+Lakes are at least four blocks deep, and river channels are carved into the terrain with sandy banks.
 River and lake edges have a low, climbable shore; jumping in water or lava near
 land can lift you about 1.5 blocks to help you get out.
 Water visibly animates, falls into open spaces, and spreads a limited distance
@@ -133,8 +140,9 @@ Regeneration I for 100 seconds, adding 3 HP/s; the effect and remaining time
 appear at the screen edge. Staying fully underwater for 15 seconds starts
 drowning at 8 HP/s, with an underwater warning and a numbered damage counter.
 World creation and world settings include a Keep Inventory on Death option;
-when disabled, death clears carried items and the hotbar. Older saves are updated to include the central
-lava vent.
+when disabled, death clears carried items and the hotbar. Worlds from the
+older 2D game still load: their ground is stretched through the new depth, with buildings
+in the middle, and saving stores them in the new format.
 
 Snow biomes appear along the way as you explore, with snow blocks on the
 ground, snow-capped trees, and ice over lakes and rivers. Snow and ice can be

@@ -3,7 +3,22 @@
 # Window and world size
 WIDTH, HEIGHT = 960, 540
 TILE = 32
-WORLD_W, WORLD_H = 600, 64
+# In blocks. The world grows without end along x; its height and depth (z) are fixed.
+WORLD_W, WORLD_H, WORLD_D = 600, 64, 64
+
+# The player's view. Perspective is the slider in Settings: 1.0 is the closest first-person
+# view, lower values widen it, and the lowest value switches to third person.
+PERSPECTIVE_MIN, PERSPECTIVE_MAX, PERSPECTIVE_STEP = 0.5, 1.0, 0.05
+THIRD_PERSON_PERSPECTIVE = PERSPECTIVE_MIN
+THIRD_PERSON_DISTANCE = 4.5 * TILE
+FIELD_OF_VIEW = 55  # vertical degrees at perspective 1.0
+MOUSE_SENSITIVITY = 0.0032  # radians per pixel
+KEY_TURN_SPEED = 2.2  # radians per second
+VIEW_DISTANCE = 48  # blocks
+
+# How far the player can mine, place and hit, in pixels
+BLOCK_REACH = 5 * TILE
+ATTACK_REACH = 3 * TILE
 
 # Sky colours
 SKY = (112, 183, 224)
@@ -31,9 +46,7 @@ SHORE_WATER_JUMP_SPEED = 205
 SHORE_LAVA_JUMP_SPEED = 145
 
 # World generation
-LAVA_GENERATION_VERSION = 2
 BIOMES = ("plains", "snow")
-CAVE_BACKGROUND_DEPTH = 5
 
 # How fast the player gains and loses speed on ice, in pixels per second squared
 ICE_ACCELERATION = 260

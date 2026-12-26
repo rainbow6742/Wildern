@@ -38,6 +38,15 @@ COLORS = {
     "squid": (116, 113, 190),
     "larom": (212, 81, 49),
 }
+# Every block that can be in the world. A world stores positions in this list, and saves
+# carry a copy of it, so blocks may be added anywhere; None (air) must stay first.
+BLOCKS = (
+    None, "grass", "dirt", "stone", "deepslate", "bedrock", "sand", "snow", "ice",
+    "wood", "leaf", "planks", "workbench", "torch", "bed",
+    "coal", "copper", "iron", "diamond",
+    "water", "flowing_water", "lava", "flowing_lava",
+)
+BLOCK_ID = {block: index for index, block in enumerate(BLOCKS)}
 ITEMS = (
     "dirt", "stone", "deepslate", "sand", "snow", "ice", "wood", "leaf", "coal",
     "copper", "iron", "diamond", "planks", "stick", "workbench",
@@ -99,16 +108,23 @@ ARMOR_PROTECTION = {
 SURFACE_TILES = ("grass", "sand", "snow", "ice")
 SOLID_TILES = {
     "grass", "dirt", "stone", "deepslate", "sand", "snow", "ice", "bedrock",
-    "coal", "iron", "copper", "diamond", "planks", "workbench", "bed",
+    "coal", "iron", "copper", "diamond", "planks", "workbench", "bed", "wood", "leaf",
+}
+PLACEABLE_ITEMS = {
+    "dirt", "stone", "deepslate", "wood", "leaf", "sand", "snow", "ice",
+    "planks", "workbench", "torch", "bed",
 }
 ORE_TILES = ("coal", "iron", "copper", "diamond")
 MINING_REQUIREMENTS = {
     "stone": "wood_pickaxe", "deepslate": "wood_pickaxe", "coal": "stone_pickaxe",
     "copper": "stone_pickaxe", "iron": "stone_pickaxe", "diamond": "iron_pickaxe",
 }
-MINED_BACKGROUNDS = {
-    "grass": "dirt", "dirt": "dirt", "stone": "cave", "deepslate": "cave",
-    "coal": "cave", "copper": "cave", "iron": "cave", "diamond": "cave",
+# Seconds to mine by hand; blocks at 0 break instantly, without cracks
+MINING_SECONDS = {
+    "grass": 0.32, "dirt": 0.32, "sand": 0.24, "leaf": 0, "snow": 0.24, "ice": 0.6,
+    "wood": 1.0, "planks": 0.55, "workbench": 0.75, "bed": 0.45,
+    "stone": 1.35, "deepslate": 2.2, "coal": 1.4, "copper": 1.75,
+    "iron": 1.85, "diamond": 2.6, "torch": 0.1,
 }
 PICKAXE_TIERS = {"wood_pickaxe": 1, "stone_pickaxe": 2, "iron_pickaxe": 3}
 RECIPES = (
@@ -126,3 +142,8 @@ RECIPES = (
     ("Bed", "bed", {"planks": 4, "leaf": 2}, 1),
 )
 HANDCRAFT_OUTPUTS = {"planks", "stick", "workbench"}
+
+
+def block_ids(*blocks):
+    """The numbers a world stores for these blocks, for numpy lookups."""
+    return [BLOCK_ID[block] for block in blocks]

@@ -1,8 +1,8 @@
-"""The window, fullscreen, and conversion between screen and world positions."""
+"""The window, fullscreen and capturing the mouse."""
 
 import pygame
 
-from wildern.settings import HEIGHT, TILE, WIDTH
+from wildern.settings import HEIGHT, WIDTH
 
 
 class WindowMixin:
@@ -27,14 +27,14 @@ class WindowMixin:
             self.screen = pygame.display.get_surface()
             self.fullscreen = bool(self.screen.get_flags() & pygame.FULLSCREEN)
         else:
-            self.message = "Fullscreen is not available"
-            self.message_timer = 2
+            self.notify("Fullscreen is not available")
 
-    def world_to_screen(self, tx, ty):
-        return int(tx * TILE - self.camera_x), int(ty * TILE - self.camera_y)
-
-    def screen_to_canvas(self, pos):
-        zoom = self.zoom_levels[self.zoom_index]
-        offset_x = (WIDTH - WIDTH * zoom) / 2
-        offset_y = (HEIGHT - HEIGHT * zoom) / 2
-        return ((pos[0] - offset_x) / zoom, (pos[1] - offset_y) / zoom)
+    def update_mouse_capture(self):
+        """Hide the mouse and let it turn the view while playing; free it for menus."""
+        capture = self.state == "playing" and not self.inventory_open
+        if capture == self.mouse_captured:
+            return
+        self.mouse_captured = capture
+        pygame.mouse.set_visible(not capture)
+        pygame.event.set_grab(capture)
+        pygame.mouse.get_rel()  # drop the movement from before
