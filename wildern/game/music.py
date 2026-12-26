@@ -7,16 +7,19 @@ from wildern.utils import clamp, night_strength_at
 
 PLAINS_MUSIC = {"day": "Endless_Plains.mp3", "night": "Wildern_night.mp3",
                 "rain": "Serene_Rainfall.mp3", "thunderstorm": "Ominous_Depths.mp3",
-                "cave": "Echoing_Depths.mp3", "menu": "Wildern_menu.mp3",
-                "worlds": "Soft_Horizon.mp3", "settings": "Settings_Menu.mp3"}
+                "cave": "Echoing_Depths.mp3", "snow": "Winter Shimmer.mp3",
+                "menu": "Wildern_menu.mp3", "worlds": "Soft_Horizon.mp3",
+                "settings": "Settings_Menu.mp3"}
 WORLD_SCREENS = ("create", "load", "edit_world", "confirm_delete")  # these play the "worlds" song
 MUSIC_FADE_SPEED = 0.5  # max volume change per second (dusk and dawn are slower: 8 s)
 
 
-def plains_music_mix(day_time, weather="clear", underground=False):
+def plains_music_mix(day_time, weather="clear", underground=False, snowy=False):
     """Which song plays at this time of day and weather, and how loud.
 
     Underground the cave song replaces everything else.
+
+    Above ground in the snow biome its song plays day and night, in any weather.
 
     Rain and thunderstorms each have their own song, day and night.
 
@@ -24,6 +27,8 @@ def plains_music_mix(day_time, weather="clear", underground=False):
     first half and the next one fades in over the second half."""
     if underground:
         return "cave", 1.0
+    if snowy:
+        return "snow", 1.0
     if weather in ("rain", "thunderstorm"):
         return weather, 1.0
     night = night_strength_at(day_time)
@@ -51,7 +56,7 @@ class MusicMixin:
             track = "settings"
         elif self.in_world():
             track, target = plains_music_mix(self.world_tick, self.world.weather,
-                                             self.player_underground())
+                                             self.player_underground(), self.player_in_snow())
         if self.music_track and self.music_track != track:
             target = 0.0  # fade the old song out before the next one starts
         step = MUSIC_FADE_SPEED * dt

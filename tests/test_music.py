@@ -205,3 +205,21 @@ def test_settings_song_plays_from_the_menu_and_from_pause():
             log = step(g, 6)
             assert smooth(log)
             assert g.music_track == expected and g.music_volume == pytest.approx(1.0)
+
+
+def test_snow_song_plays_only_above_ground_in_the_snow_biome():
+    for weather, tick, elsewhere in (("clear", 50, "day"), ("rain", 50, "rain"),
+                                     ("thunderstorm", 50, "thunderstorm"),
+                                     ("clear", NIGHT_START + 20, "night")):
+        g = in_world(tick)
+        g.player = Player(g.world, CHARACTERS[0])
+        g.world.weather = weather
+        plains, snow = g.world.width // 2, g.world.biomes.index("snow") + 5
+        for tx, depth, song in ((plains, -1, elsewhere), (snow, -1, "snow"), (snow, 3, "cave"),
+                                (snow, -1, "snow"), (plains, -1, elsewhere)):
+            g.player.x = tx * TILE + 16
+            g.player.y = (g.world.surface[tx] + depth) * TILE + 8
+            log = step(g, 6)
+            assert smooth(log)
+            assert g.music_track == song and g.music_volume == pytest.approx(1.0)
+            assert pygame.mixer.music.get_busy()
