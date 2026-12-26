@@ -1,0 +1,29 @@
+name: Build
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build Wildern.exe
+        run: python build.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Wildern-${{ github.sha }}
+          path: Wildern.exe
+          if-no-files-found: error
