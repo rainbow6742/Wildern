@@ -35,6 +35,9 @@ LAVA_GENERATION_VERSION = 2
 BIOMES = ("plains", "snow")
 CAVE_BACKGROUND_DEPTH = 5
 
+# How fast the player gains and loses speed on ice, in pixels per second squared
+ICE_ACCELERATION = 260
+
 # Player health, in HP per second and seconds
 NATURAL_REGEN_RATE = 1.0
 FOOD_REGEN_RATE = 3.0

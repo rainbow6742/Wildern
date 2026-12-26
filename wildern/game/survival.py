@@ -26,6 +26,7 @@ class SurvivalMixin:
             self.player.y = 100
         self.player.health = 60
         self.player.vx = self.player.vy = 0
+        self.player.on_ice = False
         self.player.fall_distance = 0
         self.player.regeneration_timer = 0
         self.player.underwater_timer = 0

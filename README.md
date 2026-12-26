@@ -138,7 +138,7 @@ lava vent.
 
 Snow biomes appear along the way as you explore, with snow blocks on the
 ground, snow-capped trees, and ice over lakes and rivers. Snow and ice can be
-mined by hand, collected, and placed. It snows there only while the world has rain or a thunderstorm; the rest
+mined by hand, collected, and placed. Ice is slippery: you speed up slowly and slide to a stop. It snows there only while the world has rain or a thunderstorm; the rest
 of the world gets rain as usual. The snow biome has its own song above ground, day and
 night and in any weather; underground the cave song plays. Worlds saved before snow biomes were added keep
 their explored terrain and get snow biomes in newly generated sections.

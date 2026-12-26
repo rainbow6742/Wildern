@@ -4,6 +4,7 @@ import os
 import random
 import sys
 import tempfile
+from collections import defaultdict
 from pathlib import Path
 from unittest.mock import patch
 
@@ -131,6 +132,46 @@ def test_inventory_shows_every_item():
     assert 145 + rows * 56 - 4 <= 422  # the slots end above the details panel
     g.inventory_open = True
     g.draw_world()
+
+
+def test_sliding_on_ice():
+    def world_of(block):
+        g = game()
+        for tx in range(250, 350):
+            g.world.tiles[tx] = [None] * 20 + [block] + ["stone"] * (WORLD_H - 21)
+        g.player.x, g.player.y = 300 * TILE, 20 * TILE - g.player.h
+        g.player.vx = g.player.vy = 0
+        return g
+
+    def step(g, *keys, frames=1):
+        pressed = {key: True for key in keys}
+        for _ in range(frames):
+            g.player.update(g.world, defaultdict(bool, pressed), 1 / 60, "")
+
+    for block, slides in (("snow", False), ("ice", True)):
+        g = world_of(block)
+        step(g, frames=5)
+        assert g.player.on_ice == slides
+        full_speed = 210 * g.player.character["speed"]
+        step(g, pygame.K_d)
+        assert (0 < g.player.vx < full_speed / 10) if slides else g.player.vx == full_speed
+        step(g, pygame.K_d, frames=90)
+        assert abs(g.player.vx - full_speed) < 0.01
+        released_at = g.player.x
+        step(g, frames=120)
+        assert g.player.vx == 0
+        distance = (g.player.x - released_at) / TILE
+        assert 2 < distance < 5 if slides else distance == 0, distance
+
+    # A jump keeps the slide going, and landing on other ground stops it.
+    step(g, pygame.K_d, frames=90)
+    step(g, pygame.K_SPACE)
+    step(g, frames=5)
+    assert g.player.vx > 100 and not g.player.on_ground
+    for tx in range(250, 350):
+        g.world.tiles[tx][20] = "snow"
+    step(g, frames=60)
+    assert g.player.vx == 0 and not g.player.on_ice
 
 
 if __name__ == "__main__":

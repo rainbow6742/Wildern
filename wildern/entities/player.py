@@ -6,7 +6,7 @@ from wildern.blocks import (
     ARMOR_PROTECTION, FLUID_TILES, ITEMS, LAVA_TILES, SOLID_TILES, WATER_TILES,
 )
 from wildern.settings import (
-    HOTBAR_SIZE, SHORE_LAVA_JUMP_SPEED, SHORE_WATER_JUMP_SPEED, TILE, WORLD_H,
+    HOTBAR_SIZE, ICE_ACCELERATION, SHORE_LAVA_JUMP_SPEED, SHORE_WATER_JUMP_SPEED, TILE, WORLD_H,
 )
 from wildern.utils import clamp
 
@@ -36,6 +36,7 @@ class Player:
         self.vx = 0
         self.vy = 0
         self.on_ground = False
+        self.on_ice = False
         self.facing = 1
         self.health = 100
         self.hunger = 100
@@ -95,6 +96,14 @@ class Player:
         head_y = int((self.y + 10) // TILE)
         return world.get(head_x, head_y) in WATER_TILES
 
+    def standing_on_ice(self, world):
+        """Call while the feet are pressed into the ground; any other block gives grip."""
+        rect = self.rect()
+        ty = (rect.bottom - 1) // TILE
+        ground = {world.get(tx, ty) for tx in range(max(0, rect.left // TILE),
+                                                    (rect.right - 1) // TILE + 1)}
+        return ground & SOLID_TILES == {"ice"}
+
     def fluid_in_fall_path(self, world, next_y):
         rect = self.rect()
         left = max(0, rect.left // TILE)
@@ -135,8 +144,14 @@ class Player:
         if move:
             self.facing = move
             self.walk_time += dt * 9
-        self.vx = move * 210 * self.character["speed"]
         swimming = self.in_water(world) or self.in_lava(world)
+        target_vx = move * 210 * self.character["speed"]
+        if self.on_ice and not swimming:
+            # Sliding carries on through a jump, until the player lands on something else.
+            change = ICE_ACCELERATION * dt
+            self.vx += clamp(target_vx - self.vx, -change, change)
+        else:
+            self.vx = target_vx
         in_lava = self.in_lava(world)
         diving = swimming and down
         shore_jump = swimming and self.near_fluid_shore(world)
@@ -174,6 +189,8 @@ class Player:
             self.fall_distance += self.vy * dt
         self.y = next_y
         if self.collides(world):
+            if self.vy > 0:
+                self.on_ice = self.standing_on_ice(world)
             self.y -= self.vy * dt
             if self.vy > 0:
                 self.on_ground = True

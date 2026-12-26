@@ -19,7 +19,7 @@ class RenderingMixin:
         cycle_phase = self.world_tick % DAY_CYCLE_LENGTH
         night_strength = night_strength_at(cycle_phase)
         night_sky = (18, 27, 55)
-        weather = self.world.weather if self.state == "playing" else "clear"
+        weather = self.world.weather if self.in_world() else "clear"
         day_sky = WEATHER_SKY.get(weather, SKY)
         sky = tuple(int(day * (1 - night_strength) + night * night_strength)
                     for day, night in zip(day_sky, night_sky))

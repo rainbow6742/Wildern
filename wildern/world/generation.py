@@ -29,7 +29,23 @@ class WorldGenerationMixin:
             if top is not None and column[top] in ("grass", "water"):
                 column[top] = "snow" if column[top] == "grass" else "ice"
 
-    def generate(self, width=None):
+    def _generate_surface(self, rng, edge=None):
+        """Ground heights from left to right, starting level with `edge` if given."""
+        surface = []
+        h = 25 if edge is None else edge
+        for x in range(self.width):
+            h += rng.choice([-1, 0, 0, 0, 1])
+            h += round(math.sin(x / 19) * 0.28 + math.sin(x / 53) * 0.2)
+            h = clamp(h, 18, 33)
+            previous = surface[-1] if surface else edge
+            if previous is not None:
+                h = clamp(h, previous - 1, previous + 1)
+            surface.append(h)
+        return surface
+
+    def generate(self, width=None, left_edge=None, right_edge=None):
+        """Fill the world with new terrain. For a section that joins existing terrain,
+        left_edge or right_edge is the ground height of the column it will touch."""
         self.width = width or self.width
         self.tiles = [[None for _ in range(WORLD_H)] for _ in range(self.width)]
         self.backgrounds = {}
@@ -37,15 +53,10 @@ class WorldGenerationMixin:
         self.lava_flow = {}
         self.leaf_decay = {}
         rng = random.Random(self.seed)
-        surface = []
-        h = 25
-        for x in range(self.width):
-            h += rng.choice([-1, 0, 0, 0, 1])
-            h += round(math.sin(x / 19) * 0.28 + math.sin(x / 53) * 0.2)
-            h = clamp(h, 18, 33)
-            if surface:
-                h = clamp(h, surface[-1] - 1, surface[-1] + 1)
-            surface.append(h)
+        if right_edge is None:
+            surface = self._generate_surface(rng, left_edge)
+        else:
+            surface = self._generate_surface(rng, right_edge)[::-1]
 
         for x, top in enumerate(surface):
             for y in range(WORLD_H):
@@ -307,36 +318,3 @@ class WorldGenerationMixin:
                     if (0 <= tx < self.width and 0 <= ty < WORLD_H - 1
                             and abs(ox) + abs(oy) < 5 and not self.tiles[tx][ty]):
                         self.tiles[tx][ty] = "leaf"
-
-    def _blend_surface_seam(self, boundary, generated_left=False):
-        blend = 20
-        if generated_left:
-            start = max(0, boundary - blend)
-            end = boundary
-            start_y = self.surface[start]
-            end_y = self.surface[end]
-            span = max(1, end - start)
-            columns = range(start, end)
-        else:
-            start = boundary - 1
-            end = min(self.width - 1, boundary + blend)
-            start_y = self.surface[start]
-            end_y = self.surface[end]
-            span = max(1, end - start)
-            columns = range(boundary, end + 1)
-
-        for x in columns:
-            fraction = (x - start) / span
-            target_y = round(start_y + (end_y - start_y) * fraction)
-            current_y = self.surface[x]
-            if target_y < current_y:
-                for y in range(target_y, current_y):
-                    self.set(x, y, "grass" if y == target_y else "dirt")
-            elif target_y > current_y:
-                for y in range(max(0, current_y - 8), current_y):
-                    if self.get(x, y) == "wood":
-                        self.set(x, y, None)
-                for y in range(current_y, target_y):
-                    self.set(x, y, None)
-                self.set(x, target_y, "grass")
-            self.surface[x] = target_y

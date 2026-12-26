@@ -203,6 +203,31 @@ def test_weather_sky_hides_sun():
     assert WEATHER_SKY["thunderstorm"] < WEATHER_SKY["rain"]
 
 
+def test_pause_screen_keeps_weather():
+    g = game()
+    g.world_tick = DAY_LENGTH // 2
+    g.lightning_flash = 0
+
+    def scene():
+        g.draw_world()
+        surf = g.scene_surface
+        # Below the hotbar and message, which are only shown while playing.
+        return [surf.get_at((x, y))[:3] for x in range(0, WIDTH, 3) for y in range(120, 400, 3)]
+
+    g.message_timer = 0
+    for weather in ("clear", "rain", "thunderstorm"):
+        g.world.weather = weather
+        g.state = "playing"
+        playing = scene()
+        g.state = "paused"
+        assert scene() == playing, weather
+        g.state, g.exit_return_state = "confirm_exit", "paused"
+        assert scene() == playing, weather
+        g.state = "menu"
+        if weather != "clear":
+            assert scene() != playing  # the main menu stays sunny
+
+
 if __name__ == "__main__":
     for name, test in list(globals().items()):
         if name.startswith("test_"):

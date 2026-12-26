@@ -72,53 +72,40 @@ class World(WorldGenerationMixin, WorldSimulationMixin, WorldStorageMixin):
             if tile != "flowing_lava":
                 self.lava_flow.pop((tx, ty), None)
 
+    def _new_section(self, columns, **edge):
+        # The world only ever grows, so every section gets a seed of its own.
+        section = World(self.name, self.difficulty, self.hunger,
+                        self.seed + self.width * 1009, self.keep_inventory)
+        section.generate(columns, **edge)
+        return section
+
+    def _join(self, left, right):
+        """Put two stretches of terrain side by side; either may be this world."""
+        offset = left.width
+
+        def joined(name):
+            return getattr(left, name) | {
+                (x + offset, y): value for (x, y), value in getattr(right, name).items()
+            }
+
+        for name in ("backgrounds", "water_flow", "lava_flow", "leaf_decay"):
+            setattr(self, name, joined(name))
+        self.tiles = left.tiles + right.tiles
+        self.surface = left.surface + right.surface
+        self.biomes = left.biomes + right.biomes
+        self.width = left.width + right.width
+
     def extend_to(self, width):
         if width <= self.width:
             return
-        previous_width = self.width
-        previous_tiles = self.tiles
-        previous_surface = self.surface
-        previous_biomes = self.biomes
-        previous_backgrounds = self.backgrounds.copy()
-        previous_water_flow = self.water_flow.copy()
-        previous_lava_flow = self.lava_flow.copy()
-        previous_leaf_decay = self.leaf_decay.copy()
-        self.generate(width)
-        self.tiles[:previous_width] = previous_tiles
-        self.surface[:previous_width] = previous_surface
-        self.biomes[:previous_width] = previous_biomes
-        self.backgrounds.update(previous_backgrounds)
-        self.water_flow.update(previous_water_flow)
-        self.lava_flow.update(previous_lava_flow)
-        self.leaf_decay.update(previous_leaf_decay)
-        self._blend_surface_seam(previous_width)
+        section = self._new_section(width - self.width, left_edge=self.surface[-1])
+        self._join(self, section)
 
     def extend_left(self, columns):
         if columns <= 0:
             return
-        segment_seed = self.seed + self.width * 1009
-        segment = World(self.name, self.difficulty, self.hunger, segment_seed,
-                        self.keep_inventory)
-        segment.generate(columns)
-        self.tiles = segment.tiles + self.tiles
-        self.surface = segment.surface + self.surface
-        self.biomes = segment.biomes + self.biomes
-        self.backgrounds = segment.backgrounds | {
-            (x + columns, y): background
-            for (x, y), background in self.backgrounds.items()
-        }
-        self.water_flow = segment.water_flow | {
-            (x + columns, y): flow for (x, y), flow in self.water_flow.items()
-        }
-        self.lava_flow = segment.lava_flow | {
-            (x + columns, y): flow for (x, y), flow in self.lava_flow.items()
-        }
-        self.leaf_decay = segment.leaf_decay | {
-            (x + columns, y): remaining
-            for (x, y), remaining in self.leaf_decay.items()
-        }
-        self.width += columns
-        self._blend_surface_seam(columns, generated_left=True)
+        section = self._new_section(columns, right_edge=self.surface[0])
+        self._join(section, self)
         for spawn in (self.spawn, self.default_spawn):
             if spawn:
                 spawn[0] += columns

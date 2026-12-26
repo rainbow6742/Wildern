@@ -57,7 +57,7 @@ class WeatherMixin:
 
     def draw_weather(self):
         # Menu worlds stay clear; never leak a gameplay bolt or flash into menus.
-        if self.state != "playing" or self.world.weather == "clear":
+        if not self.in_world() or self.world.weather == "clear":
             return
         if self.world.weather == "thunderstorm":
             shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
