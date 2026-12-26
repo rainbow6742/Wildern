@@ -1,18 +1,15 @@
 """The game itself: start-up, starting a world and the main loop."""
 
-import random
 import sys
 
 import pygame
 
-from wildern.blocks import ARMOR_PROTECTION, LAVA_TILES, SURFACE_TILES, WATER_TILES
-from wildern.entities.mobs import FluidMob, Slime
 from wildern.entities.player import CHARACTERS, Player
-from wildern.game.combat import CombatMixin
+from wildern.game.combat import SLIMES_PER_SECTION, CombatMixin
 from wildern.game.controls import ControlsMixin
 from wildern.game.hud import HudMixin
 from wildern.game.inventory import InventoryMixin
-from wildern.game.menus import MenusMixin
+from wildern.game.menus import SCROLLING_SCREENS, MenusMixin
 from wildern.game.mining import MiningMixin
 from wildern.game.music import MusicMixin
 from wildern.game.rendering import RenderingMixin
@@ -20,12 +17,14 @@ from wildern.game.survival import SurvivalMixin
 from wildern.game.weather import WeatherMixin
 from wildern.game.window import WindowMixin
 from wildern.settings import (
-    DAY_CYCLE_LENGTH, FOOD_REGEN_DURATION, HEIGHT, HOTBAR_SIZE, LAVA_UPDATE_INTERVAL, NIGHT_START,
-    SAND_UPDATE_INTERVAL, TILE, WATER_UPDATE_INTERVAL, WIDTH, WORLD_H,
+    DAY_CYCLE_LENGTH, LAVA_UPDATE_INTERVAL, NIGHT_START, PERSPECTIVE_MAX, SAND_UPDATE_INTERVAL,
+    TILE, WATER_UPDATE_INTERVAL,
 )
 from wildern.ui import PixelFont
-from wildern.utils import clamp
 from wildern.world.world import World
+
+PAGE_EVENTS = (pygame.KEYDOWN, pygame.MOUSEWHEEL, pygame.MOUSEBUTTONDOWN,
+               pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION)
 
 
 class Game(
@@ -36,22 +35,23 @@ class Game(
         pygame.init()
         pygame.display.set_caption("Wildern")
         self.fullscreen = False
+        # Before the window: whichever is made last keeps the OpenGL context, and the window
+        # stays black without it.
+        self.init_renderer()
         self.screen = self.open_window()
         self.init_music()
-        self.scene_surface = pygame.Surface((WIDTH, HEIGHT))
+        self.mouse_captured = False
+        self.last_mouse_position = None
         self.clock = pygame.time.Clock()
         self.font = PixelFont(20)
         self.small = PixelFont(16)
         self.tiny = PixelFont(10)
         self.title_font = PixelFont(58, bold=True)
         self.state = "menu"
-        self.init_menu_world()
         self.settings_return_state = "menu"
         self.exit_return_state = "menu"
-        self.view_mode = "normal"
+        self.perspective = PERSPECTIVE_MAX
         self.clouds_enabled = True
-        self.zoom_levels = (0.65, 0.8, 1.0, 1.2, 1.4)
-        self.zoom_index = 2
         self.world = None
         self.player = None
         self.world_name = ""
@@ -61,31 +61,18 @@ class Game(
         self.hunger = True
         self.keep_inventory = False
         self.character_index = 0
-        self.camera_x = 0
         self.save_timer = 0
         self.message = ""
         self.message_timer = 0
-        self.look_offset = 0
-        self.camera_y = 0
         self.inventory_open = False
         self.workbench_open = False
         self.inventory_message = ""
         self.inventory_selected_item = None
         self.crafting_scroll = 0
-        self.slimes = []
-        self.zombies = []
-        self.spiders = []
-        self.fish = []
-        self.squids = []
-        self.laroms = []
+        self.clear_mobs()
         self.world_tick = 0
-        self.water_update_timer = 0
-        self.lava_update_timer = 0
-        self.sand_update_timer = 0
-        self.zombie_spawn_timer = 0
-        self.spider_spawn_timer = 0
-        self.aquatic_spawn_timer = 0
-        self.larom_spawn_timer = 0
+        self.reset_timers()
+        self.reset_lightning()
         self.load_page = 0
         self.load_world_paths = []
         self.selected_world_path = None
@@ -97,13 +84,19 @@ class Game(
         self.world_path = None
         self.load_return_state = "menu"
         self.edit_return_state = "load"
-        self.mining_target = None
-        self.mining_elapsed = 0
-        self.mining_duration = 0
-        self.mining_tool = None
+        self.reset_mining()
         self.mining_particles = []
         self.mining_blocked_until_release = False
-        self.init_menu_world()
+        self.init_menus()
+
+    def reset_timers(self):
+        self.water_update_timer = 0
+        self.lava_update_timer = 0
+        self.sand_update_timer = 0
+        self.zombie_spawn_timer = 0
+        self.spider_spawn_timer = 0
+        self.aquatic_spawn_timer = 0
+        self.larom_spawn_timer = 0
 
     def start_world(self, loaded=None):
         if loaded:
@@ -121,106 +114,58 @@ class Game(
                                self.keep_inventory)
             self.world.roll_weather()
             self.world_name = self.difficulty
-        self.lightning_timer = random.uniform(3, 8)
-        self.lightning_flash = 0
-        self.lightning_bolt = []
-        self.player = Player(self.world, CHARACTERS[self.character_index])
-        self.water_update_timer = 0
-        self.lava_update_timer = 0
-        self.sand_update_timer = 0
-        self.zombie_spawn_timer = 0
-        self.spider_spawn_timer = 0
-        self.aquatic_spawn_timer = 0
-        self.larom_spawn_timer = 0
+        self.reset_lightning()
+        self.reset_timers()
+        self.reset_mining()
+        self.mining_particles = []
         self.world_tick = self.world.day_time
-        saved_player = getattr(self.world, "player_data", None)
-        if saved_player:
-            for index, character in enumerate(CHARACTERS):
-                if character["name"] == saved_player.get("character"):
-                    self.character_index = index
-                    self.player = Player(self.world, character)
-                    break
-            self.player.x = clamp(saved_player.get("x", self.player.x), self.player.w / 2,
-                                  self.world.width * TILE - self.player.w / 2)
-            self.player.y = saved_player.get("y", self.player.y)
-            self.player.health = saved_player.get("health", 100)
-            self.player.hunger = saved_player.get("hunger", 100)
-            self.player.regeneration_timer = max(
-                0, min(FOOD_REGEN_DURATION, saved_player.get("regeneration_timer", 0)))
-            self.player.underwater_timer = max(
-                0, saved_player.get("underwater_timer", 0))
-            self.player.lava_timer = max(0, saved_player.get("lava_timer", 0))
-            if saved_player.get("armor") in ARMOR_PROTECTION:
-                self.player.armor = saved_player["armor"]
-            self.player.inventory.update(saved_player.get("inventory", {}))
-            self.player.hotbar = saved_player.get("hotbar", [""] * HOTBAR_SIZE)
-            self.player.selected_slot = saved_player.get("selected_slot", 0)
-            if saved_player.get("selected") in self.player.inventory:
-                self.player.selected = saved_player["selected"]
-            else:
-                self.player.selected = self.player.hotbar[self.player.selected_slot]
-            if self.player.selected and not any(self.player.hotbar):
-                self.player.hotbar[0] = self.player.selected
-        self.slimes = []
-        self.zombies = []
-        self.spiders = []
-        self.fish = []
-        self.squids = []
-        self.laroms = []
-        if self.difficulty != "Peaceful":
-            rng = random.Random(self.world.seed + 23)
-            for _ in range(7 if self.difficulty == "Normal" else 12):
-                tx = rng.randrange(12, self.world.width - 12)
-                ground_y = next((y for y in range(WORLD_H)
-                                 if self.world.get(tx, y) in SURFACE_TILES), 24)
-                self.slimes.append(Slime(tx * TILE + 16, ground_y * TILE - 22,
-                                         self.difficulty))
+        self.place_player()
+        self.clear_mobs()
+        self.spawn_world_slimes()
         self.refresh_hotbar()
         self.state = "playing"
         self.inventory_open = False
         self.workbench_open = False
-        if not self.world.default_spawn:
-            self.world.default_spawn = [
-                int(self.player.x // TILE),
-                int((self.player.y + self.player.h) // TILE),
-            ]
-        if self.world.spawn and not saved_player:
-            self.player.x = clamp(self.world.spawn[0] * TILE + TILE // 2,
-                                  self.player.w / 2, self.world.width * TILE - self.player.w / 2)
-            self.player.y = self.world.spawn[1] * TILE - self.player.h
-        elif not self.world.spawn:
-            self.world.spawn = self.world.default_spawn.copy()
-        self.camera_x = clamp(self.player.x - WIDTH // 2, 0, self.world.width * TILE - WIDTH)
-        self.camera_y = clamp(self.player.y - HEIGHT * 0.58, 0, WORLD_H * TILE - HEIGHT)
-        self.look_offset = {"left": -300, "normal": 0, "right": 300}[self.view_mode]
-        self.message = f"Welcome to {self.world.name}"
-        self.message_timer = 4
+        self.notify(f"Welcome to {self.world.name}", 4)
         self.setup_buttons()
+
+    def place_player(self):
+        """Create the player where the save left off, or at the spawn point."""
+        saved = self.world.player_data or {}
+        names = [character["name"] for character in CHARACTERS]
+        if saved.get("character") in names:
+            self.character_index = names.index(saved["character"])
+        self.player = Player(self.world, CHARACTERS[self.character_index])
+        if saved:
+            self.player.restore(saved, self.world)
+        if not self.world.default_spawn:
+            self.world.default_spawn = list(self.world.find_spawn())
+        if not self.world.spawn:
+            self.world.spawn = self.world.default_spawn.copy()
+        elif not saved:
+            self.player.stand_on(*self.world.spawn)
 
     def extend_world_left(self, columns):
         old_width = self.world.width
         self.world.extend_left(columns)
         shift = columns * TILE
         self.player.x += shift
-        self.camera_x += shift
         if self.mining_target:
-            self.mining_target = (self.mining_target[0] + columns,
-                                  self.mining_target[1])
+            tx, ty, tz = self.mining_target
+            self.mining_target = (tx + columns, ty, tz)
         for particle in self.mining_particles:
-            particle["x"] += shift
+            particle["position"][0] += shift
+        self.lightning_bolt = [(x + shift, y, z) for x, y, z in self.lightning_bolt]
         for group in self.mobs():
             for mob in group:
                 mob.x += shift
-        if self.difficulty != "Peaceful":
-            rng = random.Random(self.world.seed + old_width + 1)
-            for _ in range(3):
-                tx = rng.randrange(12, columns - 12)
-                ground_y = next(
-                    (y for y in range(WORLD_H)
-                     if self.world.get(tx, y) in SURFACE_TILES), 24)
-                self.slimes.append(Slime(tx * TILE + 16,
-                                         ground_y * TILE - 22,
-                                         self.difficulty))
+        self.spawn_slimes(SLIMES_PER_SECTION, 12, columns - 12, self.world.seed + old_width + 1)
+
+    def extend_world_right(self, columns):
+        old_width = self.world.width
+        self.world.extend_to(old_width + columns)
+        self.spawn_slimes(SLIMES_PER_SECTION, old_width + 12, self.world.width - 12,
+                          self.world.seed + old_width)
 
     def in_world(self):
         """Whether a world is open, also behind a screen that was opened from the pause menu."""
@@ -238,10 +183,10 @@ class Game(
     def player_underground(self):
         if not self.player:
             return False
-        return self.world.is_underground(int(self.player.x // TILE), int(self.player.y // TILE))
+        return self.world.is_underground(*self.player.cell())
 
     def player_in_snow(self):
-        return bool(self.player) and self.world.is_snowy(int(self.player.x // TILE))
+        return bool(self.player) and self.world.is_snowy(self.player.cell()[0])
 
     def is_night(self):
         return self.world_tick % DAY_CYCLE_LENGTH >= NIGHT_START
@@ -263,18 +208,11 @@ class Game(
                     self.setup_buttons()
                 if event.type == pygame.KEYDOWN and self.state == "create":
                     self.handle_create_key(event)
-                elif event.type == pygame.KEYDOWN and self.state == "edit_world":
-                    if event.key == pygame.K_ESCAPE:
-                        self.state = self.edit_return_state
-                        self.setup_buttons()
-                    elif event.key == pygame.K_BACKSPACE:
-                        self.edit_name = self.edit_name[:-1]
-                    elif event.key == pygame.K_RETURN:
-                        self.save_world_edits()
-                    elif event.unicode.isprintable() and len(self.edit_name) < 24:
-                        self.edit_name += event.unicode
-                elif event.type == pygame.KEYDOWN and self.state == "settings":
-                    if event.key == pygame.K_ESCAPE:
+                elif self.state in SCROLLING_SCREENS and event.type in PAGE_EVENTS:
+                    self.handle_page_event(event)
+                    if event.type == pygame.KEYDOWN and self.state == "edit_world":
+                        self.handle_edit_world_key(event)
+                    elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                         self.state = self.settings_return_state
                         self.setup_buttons()
                 elif event.type == pygame.KEYDOWN and self.state == "confirm_exit":
@@ -294,6 +232,8 @@ class Game(
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     if self.state == "playing":
                         self.handle_playing_event(event)
+                    elif event.button != 1:
+                        continue  # the wheel also counts as a button
                     elif self.state == "create":
                         self.handle_create_click(event)
                     else:
@@ -302,10 +242,12 @@ class Game(
                     self.reset_mining()
                     self.mining_blocked_until_release = False
 
+            self.update_mouse_capture()
             if self.state == "playing":
                 keys = pygame.key.get_pressed()
+                self.update_look(keys, dt)
                 if not self.inventory_open:
-                    self.player.update(self.world, keys, dt, self.world_name)
+                    self.player.update(self.world, keys, dt)
                 self.update_underwater(dt)
                 self.update_lava(dt)
                 self.world.update_leaf_decay(dt)
@@ -331,14 +273,7 @@ class Game(
                 self.update_weather(dt)
                 if not self.inventory_open:
                     self.spawn_environment_mobs(dt)
-                    for group in self.mobs():
-                        for mob in list(group):
-                            mob.update(self.world, self.player, dt)
-                            if isinstance(mob, FluidMob):
-                                fluid = LAVA_TILES if mob.kind == "larom" else WATER_TILES
-                                if self.world.get(int(mob.x // TILE),
-                                                  int(mob.y // TILE)) not in fluid:
-                                    group.remove(mob)
+                    self.update_mobs(dt)
                 if self.world.hunger and not self.inventory_open:
                     rate = {"Peaceful": 0.5, "Normal": 1.2, "Hard": 2.0}[self.difficulty]
                     self.player.hunger = max(0, self.player.hunger - rate * dt)
@@ -354,23 +289,7 @@ class Game(
                 if self.player.x <= 100 * TILE:
                     self.extend_world_left(300)
                 elif self.player.x >= (self.world.width - 100) * TILE:
-                    old_width = self.world.width
-                    self.world.extend_to(old_width + 300)
-                    if self.difficulty != "Peaceful":
-                        rng = random.Random(self.world.seed + old_width)
-                        for _ in range(3):
-                            tx = rng.randrange(old_width + 12, self.world.width - 12)
-                            ground_y = next((y for y in range(WORLD_H)
-                                             if self.world.get(tx, y) in SURFACE_TILES), 24)
-                            self.slimes.append(Slime(tx * TILE + 16,
-                                                     ground_y * TILE - 22,
-                                                     self.difficulty))
-                target_camera_x = self.player.x - WIDTH // 2 + self.look_offset
-                self.camera_x += (target_camera_x - self.camera_x) * min(1, dt * 6)
-                self.camera_x = clamp(self.camera_x, 0, self.world.width * TILE - WIDTH)
-                target_camera_y = self.player.y - HEIGHT * 0.58
-                self.camera_y += (target_camera_y - self.camera_y) * min(1, dt * 6)
-                self.camera_y = min(WORLD_H * TILE - HEIGHT, self.camera_y)
+                    self.extend_world_right(300)
                 self.refresh_hotbar()
                 self.draw_world()
 
