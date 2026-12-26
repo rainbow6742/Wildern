@@ -185,9 +185,9 @@ class MenusMixin:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             seed = data.get("seed", "unknown")
-            return f"{data.get('name', path.stem)}  â€¢  Seed {seed}"
+            return f"{data.get('name', path.stem)}  •  Seed {seed}"
         except (OSError, json.JSONDecodeError):
-            return f"{path.stem}  â€¢  unreadable save"
+            return f"{path.stem}  •  unreadable save"
 
     def handle_click(self, pos):
         for button in self.buttons:
@@ -555,13 +555,13 @@ class MenusMixin:
         self.screen.blit(title, title.get_rect(center=(WIDTH // 2, 70)))
         paths = self.world_files()
         if not paths:
-            empty = self.small.render("No saved worlds yet â€” create one from the main menu.",
+            empty = self.small.render("No saved worlds yet — create one from the main menu.",
                                       True, (210, 218, 210))
             self.screen.blit(empty, empty.get_rect(center=(WIDTH // 2, 190)))
         else:
             page_count = max(1, (len(paths) + 5) // 6)
             page_label = self.small.render(
-                f"Page {self.load_page + 1} of {page_count}  â€¢  Select a world, then Play, Edit, or Delete",
+                f"Page {self.load_page + 1} of {page_count}  •  Select a world, then Play, Edit, or Delete",
                 True, (215, 225, 214))
             self.screen.blit(page_label, page_label.get_rect(center=(WIDTH // 2, 102)))
         for button in self.buttons:

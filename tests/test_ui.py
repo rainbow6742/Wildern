@@ -7,7 +7,7 @@ from helpers import new_game
 
 from wildern import paths
 from wildern.settings import HEIGHT, PERSPECTIVE_MAX, PERSPECTIVE_MIN, WIDTH
-from wildern.ui import Button, Label, Slider
+from wildern.ui import Button, Label, PixelFont, Slider
 
 
 def mouse(kind, pos, **extra):
@@ -131,3 +131,11 @@ def test_hidden_buttons_cannot_be_clicked():
     assert not game.page.viewport.collidepoint(position)
     game.handle_page_event(mouse(pygame.MOUSEBUTTONDOWN, position))
     assert game.state == "settings"
+
+
+def test_the_font_can_draw_all_text_in_the_game():
+    """Garbled characters, or ones without a glyph, are drawn as question marks."""
+    assert all(len(character) == 1 for character in PixelFont.GLYPHS)
+    for path in (paths.ROOT_DIR / "wildern").rglob("*.py"):
+        special = {c for c in path.read_text(encoding="utf-8") if not c.isascii()}
+        assert special <= PixelFont.GLYPHS.keys(), path.name

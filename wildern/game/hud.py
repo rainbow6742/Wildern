@@ -207,7 +207,7 @@ class HudMixin:
             pygame.draw.circle(self.screen, (30, 38, 44), (33, 101), 6)
         status_text = "Night" if is_night else "Day"
         if self.player.armor:
-            status_text += f"  â€¢  {self.player.armor.replace('_', ' ').title()}"
+            status_text += f"  •  {self.player.armor.replace('_', ' ').title()}"
         self.screen.blit(self.small.render(status_text, True, (242, 240, 218)),
                          (43, 95))
         self.draw_hotbar()
@@ -232,7 +232,7 @@ class HudMixin:
         title = self.font.render("YOUR PACK", True, (241, 220, 164))
         self.screen.blit(title, (100, 55))
         hint = self.small.render(
-            "Fixed item slots â€¢ hover for names â€¢ Enter near a workbench to craft",
+            "Fixed item slots • hover for names • Enter near a workbench to craft",
                                  True, (210, 218, 207))
         self.screen.blit(hint, (100, 83))
 
@@ -267,7 +267,7 @@ class HudMixin:
             item_name = ITEM_SLOT_LABELS.get(details_item, details_item.title())
             count = self.player.inventory.get(details_item, 0)
             self.screen.blit(self.small.render(
-                f"{item_name} â€¢ {count} IN PACK", True, (248, 241, 216)),
+                f"{item_name} • {count} IN PACK", True, (248, 241, 216)),
                 (108, 438))
             description = ITEM_DESCRIPTIONS.get(
                 details_item, "A useful item for survival and crafting.")

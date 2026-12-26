@@ -159,3 +159,9 @@ terrain, while leaving it blank picks a random seed. Seeds appear in the world
 list for reference.
 Worlds are saved as JSON files in `worlds/`. Packaged Windows builds save them
 under `%APPDATA%\Wildern\worlds`.
+
+## Bug log
+
+| Bug | Cause | Status |
+| --- | --- | --- |
+| Question marks instead of `•` and `—` in menus, the HUD and the inventory, such as "GATHER ? BUILD ? EXPLORE" on the main menu | These characters were garbled in the font (`PixelFont.GLYPHS` in `wildern/ui.py`) and in the texts, by saving the files with the wrong encoding | Fixed; `tests/test_ui.py` checks that the font has every character used. Save source files as UTF-8 |
