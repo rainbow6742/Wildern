@@ -17,6 +17,8 @@ def build_command(platform=sys.platform):
             "--icon=Wildernlogo.ico",
             "--add-data", "assets;assets" if windows else "assets:assets",
             "--distpath", "." if windows else "dist",
+            # moderngl loads this one by name, so PyInstaller cannot see it
+            "--hidden-import", "glcontext",
             "--name=Wildern", "main.py"]
 
 

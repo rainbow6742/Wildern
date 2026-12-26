@@ -1,168 +1,90 @@
-"""Mining and placing blocks."""
+"""Mining and placing the block the player looks at."""
 
-import math
 import random
 
 import pygame
 
 from wildern.blocks import (
-    COLORS, FLUID_TILES, MINED_BACKGROUNDS, MINING_REQUIREMENTS, PICKAXE_TIERS, SOLID_TILES,
+    COLORS, FLUID_TILES, MINING_REQUIREMENTS, MINING_SECONDS, PICKAXE_TIERS, PLACEABLE_ITEMS,
 )
-from wildern.settings import TILE, WORLD_H
+from wildern.entities.physics import Box, cast_ray
+from wildern.settings import BLOCK_REACH, DAY_CYCLE_LENGTH, NIGHT_START, TILE
 from wildern.utils import clamp
 
 
 class MiningMixin:
-    def mine_or_place(self, world_mouse, place):
-        tx = int(world_mouse[0] // TILE)
-        ty = int(world_mouse[1] // TILE)
-        if not (0 <= tx < self.world.width and 0 <= ty < WORLD_H):
-            return
-        if not place:
-            tile = self.world.get(tx, ty)
-            if tile and tile != "bedrock" and tile not in FLUID_TILES:
-                target = self.reachable_mining_block(tx, ty)
-                if not target:
-                    self.message = "A wall blocks your reach"
-                    self.message_timer = 1.5
-                    return
-                tx, ty = target
-        if not place and not self.within_mining_reach(tx, ty):
-            self.message = "Too far away"
-            self.message_timer = 1.5
-            return
-        if place and math.hypot(
-                tx * TILE + TILE / 2 - self.player.x,
-                ty * TILE + TILE / 2 - (self.player.y + self.player.h / 2),
-        ) > 5 * TILE:
-            self.message = "Too far away"
-            self.message_timer = 1.5
-            return
-        if place:
-            tile = self.player.selected
-            placeable = {"dirt", "stone", "deepslate", "wood", "leaf", "sand", "snow", "ice",
-                         "planks", "workbench", "torch", "bed"}
-            destination = self.world.get(tx, ty)
-            if (tile in placeable and self.player.inventory[tile] > 0
-                    and (destination is None or destination in FLUID_TILES)):
-                target = pygame.Rect(tx * TILE, ty * TILE, TILE, TILE)
-                if not target.colliderect(self.player.rect()):
-                    self.world.set(tx, ty, tile)
-                    self.player.inventory[tile] -= 1
-        else:
-            tile = self.world.get(tx, ty)
-            if tile == "bedrock":
-                self.message = "Bedrock blocks your reach"
-                self.message_timer = 1.5
-                return
-            if tile and tile != "bedrock" and tile not in FLUID_TILES:
-                required = MINING_REQUIREMENTS.get(tile)
-                can_collect = (
-                    not required
-                    or PICKAXE_TIERS.get(self.player.selected, 0)
-                    >= PICKAXE_TIERS[required]
-                )
-                self.spawn_mining_particles(tx, ty, tile)
-                if tile == "bed" and self.world.spawn == [tx, ty]:
-                    self.world.spawn = None
-                self.world.set(tx, ty, None)
-                background = MINED_BACKGROUNDS.get(tile)
-                if background:
-                    self.world.backgrounds[(tx, ty)] = background
-                drop = "dirt" if tile == "grass" else tile
-                if can_collect and drop in self.player.inventory:
-                    self.player.inventory[drop] += 1
-                    self.assign_hotbar(drop)
-                    self.message = f"+1 {drop.replace('_', ' ')}"
-                    self.message_timer = 1.2
-                elif required:
-                    self.message = (
-                        f"Needs a {required.replace('_', ' ')} to collect "
-                        f"{drop.replace('_', ' ')}"
-                    )
-                    self.message_timer = 2
-                if tile == "leaf" and random.random() < 0.06:
-                    self.player.inventory["apple"] += 1
-                    self.assign_hotbar("apple")
+    def targeted_block(self):
+        """The block under the crosshair, or None if there is none within reach."""
+        return cast_ray(self.world, self.player.eye(), self.player.look_direction(),
+                        BLOCK_REACH)
 
-    def within_mining_reach(self, tx, ty):
-        center_x = tx * TILE + TILE / 2
-        center_y = ty * TILE + TILE / 2
-        player_center_y = self.player.y + self.player.h / 2
-        return math.hypot(center_x - self.player.x,
-                          center_y - player_center_y) <= 5 * TILE
+    def use_targeted_block(self):
+        """Right click: sleep in a bed, or place the selected block."""
+        hit = self.targeted_block()
+        if not hit:
+            return
+        if self.world.get(*hit.cell) == "bed":
+            self.sleep_in_bed(hit.cell)
+        else:
+            self.place_block(tuple(c + step for c, step in zip(hit.cell, hit.face)))
+
+    def sleep_in_bed(self, cell):
+        self.world.spawn = list(cell)
+        if self.world_tick % DAY_CYCLE_LENGTH >= NIGHT_START:
+            self.world_tick = self.world.day_time = DAY_CYCLE_LENGTH - 8
+            self.notify("You sleep until sunrise")
+        else:
+            self.notify("Spawn point set at this bed")
+
+    def place_block(self, cell):
+        tile = self.player.selected
+        if tile not in PLACEABLE_ITEMS or self.player.inventory[tile] <= 0:
+            return
+        occupant = self.world.get(*cell)
+        if not self.world.contains(*cell) or (occupant and occupant not in FLUID_TILES):
+            return
+        space = Box.of_cell(*cell)
+        if any(space.overlaps(body.box())
+               for body in (self.player, *(mob for group in self.mobs() for mob in group))):
+            return
+        self.world.set(*cell, tile)
+        self.player.inventory[tile] -= 1
+
+    def break_block(self, cell):
+        tile = self.world.get(*cell)
+        if not tile or tile == "bedrock" or tile in FLUID_TILES:
+            return
+        self.spawn_mining_particles(cell, tile)
+        if tile == "bed" and self.world.spawn == list(cell):
+            self.world.spawn = None
+        self.world.set(*cell, None)
+        self.collect_drop(tile)
+        if tile == "leaf" and random.random() < 0.06:
+            self.player.inventory["apple"] += 1
+            self.assign_hotbar("apple")
+
+    def collect_drop(self, tile):
+        drop = "dirt" if tile == "grass" else tile
+        required = MINING_REQUIREMENTS.get(tile)
+        tier = PICKAXE_TIERS.get(self.player.selected, 0)
+        if required and tier < PICKAXE_TIERS[required]:
+            self.notify(f"Needs a {required.replace('_', ' ')} to collect "
+                        f"{drop.replace('_', ' ')}")
+            return
+        self.player.inventory[drop] += 1
+        self.assign_hotbar(drop)
+        self.notify(f"+1 {drop.replace('_', ' ')}", 1.2)
 
     def mining_time(self, tile):
-        hardness = {
-            "grass": 0.32, "dirt": 0.32, "sand": 0.24, "leaf": 0,
-            "snow": 0.24, "ice": 0.6,
-            "wood": 1.0, "planks": 0.55, "workbench": 0.75, "bed": 0.45,
-            "stone": 1.35, "deepslate": 2.2, "coal": 1.4, "copper": 1.75,
-            "iron": 1.85, "diamond": 2.6, "torch": 0.1,
-        }.get(tile, 0.5)
         tier = PICKAXE_TIERS.get(self.player.selected, 0)
-        if tier:
-            hardness *= max(0.45, 1 - tier * 0.16)
-        return hardness
+        speed_up = max(0.45, 1 - tier * 0.16) if tier else 1
+        return MINING_SECONDS[tile] * speed_up
 
-    def begin_mining(self, world_mouse):
-        tx, ty = int(world_mouse[0] // TILE), int(world_mouse[1] // TILE)
-        tile = self.world.get(tx, ty)
-        if not tile or tile == "bedrock" or tile in FLUID_TILES:
-            self.reset_mining()
-            return
-        target = self.reachable_mining_block(tx, ty)
-        if target:
-            tx, ty = target
-            tile = self.world.get(tx, ty)
-        else:
-            self.message = "A wall blocks your reach"
-            self.message_timer = 1.5
-            self.mining_blocked_until_release = True
-            self.reset_mining()
-            return
-        if tile == "bedrock":
-            self.message = "Bedrock blocks your reach"
-            self.message_timer = 1.5
-            self.mining_blocked_until_release = True
-            self.reset_mining()
-            return
-        if not self.within_mining_reach(tx, ty):
-            self.message = "Too far away"
-            self.message_timer = 1.5
-            self.reset_mining()
-            return
-        if self.mining_target != (tx, ty) or self.mining_tool != self.player.selected:
-            self.mining_target = (tx, ty)
-            self.mining_elapsed = 0
-            self.mining_duration = self.mining_time(tile)
-            self.mining_tool = self.player.selected
-
-    def blocking_tile_on_path(self, tx, ty):
-        start_x = self.player.x
-        start_y = self.player.y + self.player.h / 2
-        end_x = tx * TILE + TILE / 2
-        end_y = ty * TILE + TILE / 2
-        distance = math.hypot(end_x - start_x, end_y - start_y)
-        steps = max(1, math.ceil(distance / (TILE / 8)))
-        for step in range(1, steps):
-            fraction = step / steps
-            x = int((start_x + (end_x - start_x) * fraction) // TILE)
-            y = int((start_y + (end_y - start_y) * fraction) // TILE)
-            if (x, y) != (tx, ty) and self.world.get(x, y) in SOLID_TILES:
-                return x, y
-        return None
-
-    def reachable_mining_block(self, tx, ty):
-        visited = set()
-        while True:
-            blocker = self.blocking_tile_on_path(tx, ty)
-            if not blocker:
-                return tx, ty
-            if blocker in visited:
-                return None
-            visited.add(blocker)
-            tx, ty = blocker
+    def mining_progress(self):
+        """How far the targeted block is broken, from 0 to 1, or None when not mining."""
+        if not self.mining_target or not self.mining_duration:
+            return None
+        return clamp(self.mining_elapsed / self.mining_duration, 0, 1)
 
     def reset_mining(self):
         self.mining_target = None
@@ -175,44 +97,44 @@ class MiningMixin:
                 or not pygame.mouse.get_pressed()[0]):
             self.reset_mining()
             return
-        mx, my = pygame.mouse.get_pos()
-        world_mouse = (mx + self.camera_x, my + self.camera_y)
-        self.begin_mining(world_mouse)
-        if not self.mining_target:
-            return
-        if self.mining_duration <= 0:
-            tx, ty = self.mining_target
-            block_center = (tx * TILE + TILE / 2, ty * TILE + TILE / 2)
-            self.mine_or_place(block_center, False)
+        self.mine_targeted_block(dt)
+
+    def mine_targeted_block(self, dt):
+        """Keep breaking the block under the crosshair; looking at another one starts over."""
+        hit = self.targeted_block()
+        tile = self.world.get(*hit.cell) if hit else None
+        if tile == "bedrock":
+            self.notify("Bedrock cannot be broken", 1.5)
+        if tile in (None, "bedrock"):
             self.reset_mining()
             return
+        if (self.mining_target, self.mining_tool) != (hit.cell, self.player.selected):
+            self.mining_target = hit.cell
+            self.mining_tool = self.player.selected
+            self.mining_elapsed = 0
+            self.mining_duration = self.mining_time(tile)
         self.mining_elapsed += dt
         if self.mining_elapsed >= self.mining_duration:
-            tx, ty = self.mining_target
-            block_center = (tx * TILE + TILE / 2, ty * TILE + TILE / 2)
-            self.mine_or_place(block_center, False)
+            self.break_block(hit.cell)
             self.reset_mining()
 
-    def spawn_mining_particles(self, tx, ty, tile):
-        base = COLORS.get(tile, (175, 175, 175))
-        for _ in range(9):
-            color = tuple(clamp(channel + random.randint(-24, 24), 0, 255)
-                          for channel in base)
+    def spawn_mining_particles(self, cell, tile):
+        for _ in range(12):
             self.mining_particles.append({
-                "x": tx * TILE + random.uniform(7, TILE - 7),
-                "y": ty * TILE + random.uniform(7, TILE - 7),
-                "vx": random.uniform(-95, 95),
-                "vy": random.uniform(-150, -35),
+                "position": [(c + random.uniform(0.2, 0.8)) * TILE for c in cell],
+                "velocity": [random.uniform(-95, 95), random.uniform(-150, -35),
+                             random.uniform(-95, 95)],
                 "life": random.uniform(0.25, 0.55),
-                "color": color,
+                "color": tuple(clamp(channel + random.randint(-24, 24), 0, 255)
+                               for channel in COLORS[tile]),
             })
 
     def update_mining_particles(self, dt):
         for particle in self.mining_particles:
             particle["life"] -= dt
-            particle["vy"] += 360 * dt
-            particle["x"] += particle["vx"] * dt
-            particle["y"] += particle["vy"] * dt
+            particle["velocity"][1] += 360 * dt
+            particle["position"] = [p + v * dt for p, v in
+                                    zip(particle["position"], particle["velocity"])]
         self.mining_particles = [
             particle for particle in self.mining_particles if particle["life"] > 0
         ]

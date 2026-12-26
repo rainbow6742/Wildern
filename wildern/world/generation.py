@@ -3,318 +3,248 @@
 import math
 import random
 
-from wildern.blocks import LAVA_TILES, SOLID_TILES, WATER_TILES
-from wildern.settings import WORLD_H, WORLD_W
+import numpy as np
+
+from wildern.blocks import BLOCK_ID, LAVA_TILES
+from wildern.settings import WORLD_D, WORLD_H, WORLD_W
 from wildern.utils import clamp
+
+AIR = BLOCK_ID[None]
+DEEPSLATE_LEVEL = 43
+SECTION = 300  # lakes and biomes are laid out per section of this many columns
+VALLEY_WALL = 8  # the ground rises towards the front and back edge of the world
+BANK_WIDTH = 6  # how far from water the ground is levelled with it
+ORE_VEINS = {"coal": 3600, "iron": 2300, "copper": 2300, "diamond": 560}  # per WORLD_W columns
+VEIN_LENGTH = 4
+TREE_SPACING = 7
+TREE_CHANCE = 0.4
+
+
+def _ball(radius):
+    """Offsets of the blocks within a radius."""
+    offsets = np.argwhere(np.ones((2 * radius + 1,) * 3)) - radius
+    return offsets[(offsets ** 2).sum(axis=1) <= radius * radius + 1]
+
+
+def _smooth_noise(rng, width, spacing):
+    """Soft hills between -1 and 1 for every (x, z) column."""
+    lattice = rng.uniform(-1, 1, (width // spacing + 2, WORLD_D // spacing + 2))
+
+    def weights(length):
+        position = np.arange(length) / spacing
+        cell = position.astype(int)
+        fraction = position - cell
+        return cell, fraction * fraction * (3 - 2 * fraction)
+
+    x, along_x = weights(width)
+    z, along_z = weights(WORLD_D)
+    along_x = along_x[:, None]
+    near = lattice[x] * (1 - along_x) + lattice[x + 1] * along_x
+    return near[:, z] * (1 - along_z) + near[:, z + 1] * along_z
 
 
 class WorldGenerationMixin:
-    def _generate_biomes(self):
-        """One snowy stretch per 300 columns, kept clear of the section edges so that
-        the spawn point and the seams between sections are always plains."""
-        self.biomes = ["plains"] * self.width
-        for segment in range((self.width + 299) // 300):
-            rng = random.Random(self.seed + 640007 + segment * 104729)
-            length = rng.randint(70, 120)
-            start = segment * 300 + rng.randint(40, 260 - length)
-            for x in range(start, min(self.width, start + length)):
-                self.biomes[x] = "snow"
+    def generate(self, width=None, left_edge=None, right_edge=None):
+        """Fill the world with new terrain. For a section that joins existing terrain,
+        left_edge or right_edge is the ground height of the column it will touch."""
+        self.width = width or self.width
+        self.water_flow = {}
+        self.lava_flow = {}
+        self.leaf_decay = {}
+        rng = np.random.default_rng(self.seed)
+        ground = self._ground_heights(rng, left_edge, right_edge)
+        water, sandy = self._shape_water(rng, ground)
+        self.surface = np.where(water > 0, water - 1, ground)
+        self._fill_ground(ground, water, sandy)
+        self._carve_caves(rng, ground)
+        self._generate_lava(rng, ground)
+        self._place_lava_vent(ground)
+        self._generate_ores(rng)
+        self._plant_trees(rng)
+        self.tiles[:, WORLD_H - 1] = BLOCK_ID["bedrock"]
+        self._generate_biomes()
+        self._cover_with_snow()
+        self.layout_version += 1
+        self.reset_simulation()
 
-    def _cover_with_snow(self):
-        for x, column in enumerate(self.tiles):
-            if not self.is_snowy(x):
-                continue
-            top = next((y for y, tile in enumerate(column)
-                        if tile not in (None, "wood", "leaf")), None)
-            if top is not None and column[top] in ("grass", "water"):
-                column[top] = "snow" if column[top] == "grass" else "ice"
+    def _ground_heights(self, rng, left_edge, right_edge):
+        profile = self._height_profile(left_edge if right_edge is None else right_edge)
+        if right_edge is not None:
+            profile = profile[::-1]
+        smooth = np.convolve(np.pad(profile, 4, mode="edge"), np.full(9, 1 / 9), mode="valid")
+        # Hills flatten out at both ends, so that neighbouring sections meet level.
+        x = np.arange(self.width)
+        flatten = np.clip((np.minimum(x, x[::-1]) - 6) / 24, 0, 1)
+        hills = _smooth_noise(rng, self.width, 12) * 3.5 * flatten[:, None]
+        z = np.arange(WORLD_D)
+        wall = np.clip(VALLEY_WALL - np.minimum(z, z[::-1]), 0, None)
+        return np.rint(smooth[:, None] - hills - wall).astype(int)
 
-    def _generate_surface(self, rng, edge=None):
-        """Ground heights from left to right, starting level with `edge` if given."""
-        surface = []
+    def _height_profile(self, edge=None):
+        """Ground heights along x, starting level with `edge` if given."""
+        rng = random.Random(self.seed)
+        profile = []
         h = 25 if edge is None else edge
         for x in range(self.width):
             h += rng.choice([-1, 0, 0, 0, 1])
             h += round(math.sin(x / 19) * 0.28 + math.sin(x / 53) * 0.2)
             h = clamp(h, 18, 33)
-            previous = surface[-1] if surface else edge
+            previous = profile[-1] if profile else edge
             if previous is not None:
                 h = clamp(h, previous - 1, previous + 1)
-            surface.append(h)
-        return surface
+            profile.append(h)
+        return np.array(profile)
 
-    def generate(self, width=None, left_edge=None, right_edge=None):
-        """Fill the world with new terrain. For a section that joins existing terrain,
-        left_edge or right_edge is the ground height of the column it will touch."""
-        self.width = width or self.width
-        self.tiles = [[None for _ in range(WORLD_H)] for _ in range(self.width)]
-        self.backgrounds = {}
-        self.water_flow = {}
-        self.lava_flow = {}
-        self.leaf_decay = {}
-        rng = random.Random(self.seed)
-        if right_edge is None:
-            surface = self._generate_surface(rng, left_edge)
-        else:
-            surface = self._generate_surface(rng, right_edge)[::-1]
-
-        for x, top in enumerate(surface):
-            for y in range(WORLD_H):
-                if y == top:
-                    self.tiles[x][y] = "grass"
-                elif y > top:
-                    if y < top + 5:
-                        self.tiles[x][y] = "dirt"
-                    elif y >= 43:
-                        self.tiles[x][y] = "deepslate"
-                    else:
-                        self.tiles[x][y] = "stone"
-
-        terrain_surface = surface.copy()
-        self.surface = surface
-        shore_ground_surface = self._generate_water(surface)
-        self._generate_caves(terrain_surface)
-        self._generate_lava(terrain_surface, rng)
-        self._generate_ores(terrain_surface, rng)
-        self._generate_trees(terrain_surface, rng)
-        self._flatten_water_shores(shore_ground_surface)
-        for x in range(self.width):
-            self.tiles[x][WORLD_H - 1] = "bedrock"
-        self._generate_biomes()
-        self._cover_with_snow()
-
-    def _generate_water(self, surface):
-        ground_surface = surface.copy()
-        zones = []
-        for segment in range((self.width + 299) // 300):
-            for slot, offset in enumerate((50, 150, 250)):
-                zone_rng = random.Random(self.seed + 730201 + segment * 3 + slot)
-                center = segment * 300 + offset + zone_rng.randint(-18, 18)
-                half_width = zone_rng.randint(5, 10)
-                if center - half_width >= self.width - 1:
+    def _shape_water(self, rng, ground):
+        """Dig lakes and rivers into the ground heights. Returns the water level per column
+        (0 where dry) and where the ground is sandy."""
+        water = np.zeros_like(ground)
+        sandy = np.zeros(ground.shape, bool)
+        taken = np.zeros(ground.shape, bool)
+        for start in range(0, self.width - 200, 600):
+            self._dig_basin(self._river_circles(rng, start), 2, ground, water, sandy, taken)
+        for start in range(0, self.width, SECTION):
+            for offset in (50, 150, 250):
+                center = start + offset + rng.integers(-18, 19)
+                if center + 20 >= self.width:
                     continue
-                left = max(1, center - half_width)
-                right = min(self.width - 1, center + half_width + 1)
-                heights = sorted(surface[left:right])
-                waterline = min(
-                    WORLD_H - 8,
-                    heights[int((len(heights) - 1) * 0.68)] + 2,
-                )
-                zones.append((center, half_width, left, right, waterline))
-
-        for center, half_width, left, right, waterline in zones:
-            for x in range(left, right):
-                distance = abs(x - center) / max(1, half_width)
-                depth = 4 + round((1 - distance) * 2)
-                floor = max(surface[x] + 1, waterline + depth)
-                carve_from = min(surface[x], waterline)
-                for y in range(carve_from, floor):
-                    self.tiles[x][y] = None
-                for y in range(waterline, min(floor, WORLD_H - 1)):
-                    self.tiles[x][y] = "water"
-                if floor > waterline:
-                    surface[x] = waterline - 1
-
-        for segment in range((self.width + 599) // 600):
-            river_rng = random.Random(self.seed + 880013 + segment * 104729)
-            start = segment * 600 + 80 + river_rng.randint(0, 80)
-            length = min(river_rng.randint(55, 90), self.width - start - 4)
-            if length < 20:
-                continue
-            river_y = surface[start] + 1
-            for x in range(start, start + length):
-                river_y += clamp(surface[x] + 1 - river_y, -1, 1)
-                river_y = clamp(river_y, 20, WORLD_H - 8)
-                for offset in range(-1, 2):
-                    tx = x + offset
-                    if not 0 < tx < self.width:
-                        continue
-                    floor = max(surface[tx] + 1, river_y + 2)
-                    for y in range(min(surface[tx], river_y), floor):
-                        self.tiles[tx][y] = None
-                    for y in range(river_y, min(floor, WORLD_H - 1)):
-                        self.tiles[tx][y] = "water"
-                    if floor > river_y:
-                        surface[tx] = river_y - 1
-
-        self._generate_sandy_banks(ground_surface)
-        return ground_surface
-
-    def _generate_sandy_banks(self, ground_surface):
-        water_columns = {}
-        for x, column in enumerate(self.tiles):
-            water_top = next((y for y, tile in enumerate(column) if tile == "water"), None)
-            if water_top is not None:
-                water_columns[x] = water_top
-                for tx, ty in ((x - 1, water_top), (x + 1, water_top)):
-                    if (0 <= tx < self.width
-                            and self.tiles[tx][ty] in ("grass", "dirt")):
-                        self.tiles[tx][ty] = "sand"
-
-        for x, water_top in water_columns.items():
-            for direction in (-1, 1):
-                for distance in range(1, 4):
-                    bank_x = x + direction * distance
-                    if not 0 <= bank_x < self.width:
+                for _attempt in range(6):  # until there is room next to other water
+                    circles = self._lake_circles(rng, center)
+                    if self._dig_basin(circles, 4, ground, water, sandy, taken):
                         break
-                    if bank_x in water_columns:
-                        continue
-                    ground_y = ground_surface[bank_x]
-                    if (abs(ground_y - water_top) <= 5
-                            and self.tiles[bank_x][ground_y] in ("grass", "dirt")):
-                        self.tiles[bank_x][ground_y] = "sand"
-                        break
+        return water, sandy
 
-    def _flatten_water_shores(self, ground_surface):
-        water_tops = {
-            x: next((y for y, tile in enumerate(column) if tile in WATER_TILES), None)
-            for x, column in enumerate(self.tiles)
-        }
-        bank_heights = {}
-        for x, water_top in water_tops.items():
-            if water_top is None:
-                continue
-            for bank_x in (x - 1, x + 1):
-                if 0 <= bank_x < self.width and water_tops[bank_x] is None:
-                    bank_heights[bank_x] = max(
-                        bank_heights.get(bank_x, 0), water_top - 1)
+    def _river_circles(self, rng, start):
+        first = start + 80 + rng.integers(0, 41)
+        side = rng.choice((WORLD_D // 4, WORLD_D * 3 // 4))
+        phase = rng.uniform(0, 6)
+        return [(x, side + 3 * math.sin(x / 11 + phase), 2)
+                for x in range(first, first + rng.integers(55, 91), 2)]
 
-        for x, target_y in bank_heights.items():
-            ground_y = ground_surface[x]
-            if not 0 <= ground_y < WORLD_H - 1 or target_y >= WORLD_H - 1:
-                continue
-            clear_start = max(0, min(ground_y, target_y) - 8)
-            for y in range(clear_start, target_y):
-                tile = self.get(x, y)
-                if tile in SOLID_TILES or tile == "leaf":
-                    if ground_y < target_y or tile in ("wood", "leaf"):
-                        self.set(x, y, None)
-            support_y = next(
-                (y for y in range(target_y + 1, WORLD_H)
-                 if self.get(x, y) in SOLID_TILES),
-                WORLD_H - 1,
-            )
-            for y in range(target_y, support_y):
-                self.set(x, y, "sand" if y == target_y else "dirt")
-            self.set(x, target_y, "sand")
-            self.surface[x] = target_y
+    def _lake_circles(self, rng, center):
+        z = rng.integers(20, WORLD_D - 19)
+        return [(center + rng.integers(-4, 5), z + rng.integers(-4, 5), rng.integers(4, 7))
+                for _ in range(3)]
 
-    def _generate_caves(self, surface):
-        for segment in range((self.width + 299) // 300):
-            start = segment * 300
-            end = min(self.width, start + 300)
-            if end - start < 5:
-                continue
-            rng = random.Random(self.seed + 510019 + segment * 104729)
-            for _ in range((end - start) // 6):
-                x = rng.randrange(start + 2, end - 2)
-                y = rng.randrange(30, WORLD_H - 7)
-                steps = rng.randrange(12, 45)
-                for _ in range(steps):
-                    radius = rng.choice((1, 1, 2))
-                    for ox in range(-radius, radius + 1):
-                        for oy in range(-radius, radius + 1):
-                            tx, ty = x + ox, y + oy
-                            if (0 <= tx < self.width
-                                    and surface[tx] + 6 < ty < WORLD_H - 2
-                                    and ox * ox + oy * oy <= radius * radius + 1):
-                                self.tiles[tx][ty] = None
-                    x = max(1, x + rng.choice((-1, 0, 1)))
-                    y = clamp(y + rng.choice((-1, 0, 1)), 29, WORLD_H - 3)
+    def _dig_basin(self, circles, depth, ground, water, sandy, taken):
+        """Dig one body of water made of (x, z, radius) circles, with banks that slope up
+        from the water so that it is contained and easy to climb out of."""
+        x, z = np.ogrid[:self.width, :WORLD_D]
+        gap = np.min([np.hypot(x - cx, z - cz) - radius for cx, cz, radius in circles], axis=0)
+        zone = gap < BANK_WIDTH
+        if (taken & zone).any():
+            return False
+        taken |= zone
+        wet = gap <= 0
+        level = int(np.percentile(ground[wet], 70)) + 1
+        slope = np.ceil(gap).astype(int) - 1
+        ground[:] = np.where(zone, np.clip(ground, level - slope, level + slope), ground)
+        ground[wet] = level + depth + np.minimum(3, -gap[wet] / 2).astype(int)
+        water[wet] = level
+        sandy |= gap <= 2
+        return True
 
-    def _generate_lava(self, surface, rng):
-        for _ in range(max(4, self.width // 45)):
-            center_x = rng.randrange(4, self.width - 4)
-            center_y = rng.randrange(43, WORLD_H - 6)
-            radius_x = rng.randrange(3, 7)
-            radius_y = rng.randrange(2, 4)
-            for x in range(center_x - radius_x, center_x + radius_x + 1):
-                for y in range(center_y - radius_y, center_y + radius_y + 1):
-                    if (0 <= x < self.width and surface[x] + 12 < y < WORLD_H - 1
-                            and ((x - center_x) / radius_x) ** 2
-                            + ((y - center_y) / radius_y) ** 2 <= 1):
-                        if y >= center_y:
-                            self.tiles[x][y] = "lava"
-                        else:
-                            self.tiles[x][y] = None
-        self._place_lava_vent(surface)
+    def _fill_ground(self, ground, water, sandy):
+        y = np.arange(WORLD_H)[None, :, None]
+        ground, water, sandy = (grid[:, None, :] for grid in (ground, water, sandy))
+        self.tiles = np.select(
+            [(water > 0) & (y >= water) & (y < ground), y < ground,
+             (y == ground) & sandy, y == ground, y < ground + 5, y >= DEEPSLATE_LEVEL],
+            [BLOCK_ID[block] for block in
+             ("water", None, "sand", "grass", "dirt", "deepslate")],
+            BLOCK_ID["stone"],
+        ).astype(np.uint8)
 
-    def _place_lava_vent(self, surface=None):
-        surface = surface or self.surface
-        center_x = self.width // 2
-        center_y = min(WORLD_H - 8, max(36, surface[center_x] + 11))
-        existing_lava = sum(
-            self.get(x, y) in LAVA_TILES
-            for x in range(max(0, center_x - 5), min(self.width, center_x + 6))
-            for y in range(center_y - 3, center_y + 4)
-        )
-        if existing_lava >= 8:
+    def _carve_caves(self, rng, ground):
+        """Winding tunnels that stay below the surface."""
+        count, steps = self.width // 2, 60
+        start = rng.integers((2, 30, 2), (self.width - 2, WORLD_H - 7, WORLD_D - 2), (count, 3))
+        path = start[:, None] + np.cumsum(rng.integers(-1, 2, (count, steps, 3)), axis=1)
+        length = rng.integers(20, steps + 1, (count, 1))
+        in_use = np.arange(steps)[None] < length
+        radius = rng.choice((1, 1, 2), (count, steps))
+        for size in (1, 2):
+            centers = path[in_use & (radius == size)]
+            x, y, z = (centers[:, None] + _ball(size)[None]).reshape(-1, 3).T
+            inside = ((x > 0) & (x < self.width - 1) & (z >= 0) & (z < WORLD_D)
+                      & (y < WORLD_H - 2))
+            x, y, z = x[inside], y[inside], z[inside]
+            deep = y > ground[x, z] + 6
+            self.tiles[x[deep], y[deep], z[deep]] = AIR
+
+    def _generate_lava(self, rng, ground):
+        for _ in range(max(12, self.width // 12)):
+            center = (int(rng.integers(8, self.width - 8)),
+                      int(rng.integers(DEEPSLATE_LEVEL, WORLD_H - 6)),
+                      int(rng.integers(8, WORLD_D - 8)))
+            radii = (int(rng.integers(3, 7)), int(rng.integers(2, 4)), int(rng.integers(3, 7)))
+            self._dig_lava_pool(ground, center, radii, cover=12)
+
+    def _dig_lava_pool(self, ground, center, radii, cover):
+        """An ellipsoid with lava in its lower half and air above."""
+        low = [c - r for c, r in zip(center, radii)]
+        x, y, z = np.ogrid[tuple(slice(c - r, c + r + 1) for c, r in zip(center, radii))]
+        inside = sum(((axis - c) / r) ** 2 for axis, c, r in zip((x, y, z), center, radii)) <= 1
+        area = tuple(slice(a, a + size) for a, size in zip(low, inside.shape))
+        inside = inside & (y > ground[area[0], area[2]][:, None, :] + cover) & (y < WORLD_H - 1)
+        contents = np.where(y >= center[1], BLOCK_ID["lava"], AIR)
+        self.tiles[area] = np.where(inside, contents, self.tiles[area])
+
+    def _place_lava_vent(self, ground):
+        """Every world has lava underground near its center."""
+        x, z = self.width // 2, WORLD_D // 2
+        y = min(WORLD_H - 8, max(36, int(ground[x, z]) + 11))
+        if len(self.cells_near((x, y, z), (5, 3, 5), LAVA_TILES)) < 8:
+            self._dig_lava_pool(ground, (x, y, z), (5, 3, 5), cover=8)
+
+    def _generate_ores(self, rng):
+        rock = (BLOCK_ID["stone"], BLOCK_ID["deepslate"])
+        for ore, veins in ORE_VEINS.items():
+            count = veins * self.width // WORLD_W
+            top = 48 if ore == "diamond" else 32
+            start = rng.integers((0, top, 0), (self.width, WORLD_H - 2, WORLD_D), (count, 3))
+            walk = np.cumsum(rng.integers(-1, 2, (count, VEIN_LENGTH, 3)), axis=1)
+            cells = np.clip((start[:, None] + walk).reshape(-1, 3), (0, top, 0),
+                            (self.width - 1, WORLD_H - 2, WORLD_D - 1))
+            x, y, z = cells.T
+            is_rock = np.isin(self.tiles[x, y, z], rock)
+            self.tiles[x[is_rock], y[is_rock], z[is_rock]] = BLOCK_ID[ore]
+
+    def _plant_trees(self, rng):
+        for x in range(4, self.width - 8, TREE_SPACING):
+            for z in range(3, WORLD_D - 7, TREE_SPACING):
+                tx, tz = x + int(rng.integers(0, 4)), z + int(rng.integers(0, 4))
+                height = int(rng.integers(4, 7))
+                if rng.random() < TREE_CHANCE:
+                    self._plant_tree(tx, tz, height)
+
+    def _plant_tree(self, tx, tz, height):
+        ground_y = int(self.surface[tx, tz])
+        top = ground_y - height
+        if (top < 2 or self.tiles[tx, ground_y, tz] != BLOCK_ID["grass"]
+                or (self.tiles[tx, top:ground_y, tz] != AIR).any()):
             return
-        for x in range(max(0, center_x - 5), min(self.width, center_x + 6)):
-            for y in range(center_y - 3, center_y + 4):
-                inside_pool = (
-                    ((x - center_x) / 5) ** 2
-                    + ((y - center_y) / 3) ** 2 <= 1
-                )
-                if (inside_pool and y > surface[x] + 8 and y < WORLD_H - 1):
-                    self.tiles[x][y] = "lava" if y >= center_y else None
+        crown = (slice(tx - 2, tx + 3), slice(top - 2, top + 3), slice(tz - 2, tz + 3))
+        x, y, z = np.ogrid[-2:3, -2:3, -2:3]
+        leaves = (np.abs(x) + np.abs(y) + np.abs(z) < 5) & (self.tiles[crown] == AIR)
+        self.tiles[crown] = np.where(leaves, BLOCK_ID["leaf"], self.tiles[crown])
+        self.tiles[tx, top:ground_y, tz] = BLOCK_ID["wood"]
 
-    def _migrate_lava(self):
-        rng = random.Random(self.seed + 481516)
-        candidates = [
-            (x, y)
-            for x in range(3, self.width - 3)
-            for y in range(max(0, self.surface[x] + 13), WORLD_H - 4)
-            if self.tiles[x][y] is None
-        ]
-        rng.shuffle(candidates)
-        pools_added = 0
-        target_pools = max(4, self.width // 45)
-        for center_x, center_y in candidates:
-            if pools_added >= target_pools:
-                break
-            if any(
-                self.get(x, y) in LAVA_TILES
-                for x in range(max(0, center_x - 8), min(self.width, center_x + 9))
-                for y in range(max(0, center_y - 4), min(WORLD_H, center_y + 5))
-            ):
-                continue
-            radius_x = rng.randrange(2, 5)
-            radius_y = rng.randrange(1, 3)
-            placed = 0
-            for x in range(center_x - radius_x, center_x + radius_x + 1):
-                for y in range(center_y, center_y + radius_y + 1):
-                    if (0 <= x < self.width and y < WORLD_H - 1
-                            and self.tiles[x][y] is None
-                            and ((x - center_x) / radius_x) ** 2
-                            + ((y - center_y) / radius_y) ** 2 <= 1):
-                        self.tiles[x][y] = "lava"
-                        placed += 1
-            if placed:
-                pools_added += 1
+    def _generate_biomes(self):
+        """One snowy stretch per section, kept clear of the section edges so that
+        the spawn point and the seams between sections are always plains."""
+        self.biomes = ["plains"] * self.width
+        for segment in range((self.width + SECTION - 1) // SECTION):
+            rng = random.Random(self.seed + 640007 + segment * 104729)
+            length = rng.randint(70, 120)
+            start = segment * SECTION + rng.randint(40, 260 - length)
+            for x in range(start, min(self.width, start + length)):
+                self.biomes[x] = "snow"
 
-    def _generate_ores(self, surface, rng):
-        for ore, count in (("coal", 500), ("iron", 330), ("copper", 330), ("diamond", 85)):
-            for _ in range(count * self.width // WORLD_W):
-                x = rng.randrange(self.width)
-                min_y = max(48 if ore == "diamond" else 34, surface[x] + 8)
-                y = rng.randrange(min_y, WORLD_H - 2)
-                if self.tiles[x][y] in ("stone", "deepslate"):
-                    self.tiles[x][y] = ore
-
-    def _generate_trees(self, surface, rng):
-        for x in range(4, self.width - 4, 5):
-            if rng.random() >= 0.42:
-                continue
-            ground_y = surface[x]
-            if self.tiles[x][ground_y] != "grass":
-                continue
-            trunk_top = ground_y - rng.randrange(4, 7)
-            for y in range(trunk_top, ground_y):
-                self.tiles[x][y] = "wood"
-            for oy in range(-2, 3):
-                for ox in range(-3, 4):
-                    tx, ty = x + ox, trunk_top + oy
-                    if (0 <= tx < self.width and 0 <= ty < WORLD_H - 1
-                            and abs(ox) + abs(oy) < 5 and not self.tiles[tx][ty]):
-                        self.tiles[tx][ty] = "leaf"
+    def _cover_with_snow(self):
+        snowy = (np.array(self.biomes) == "snow")[:, None, None]
+        water = self.tiles == BLOCK_ID["water"]
+        water_top = water.copy()
+        water_top[:, 1:] &= ~water[:, :-1]
+        self.tiles[snowy & (self.tiles == BLOCK_ID["grass"])] = BLOCK_ID["snow"]
+        self.tiles[snowy & water_top] = BLOCK_ID["ice"]

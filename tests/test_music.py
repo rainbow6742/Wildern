@@ -168,9 +168,9 @@ def test_thunderstorm_song_fades_in_and_out_with_the_storm():
 def test_underground_is_below_ground_level():
     w = World("cave-test")
     tx = 300
-    assert not w.is_underground(tx, w.surface[tx] - 1)  # standing on the grass
-    assert w.is_underground(tx, w.surface[tx] + 2)  # in a hole or tunnel
-    assert w.is_underground(tx, WORLD_H - 3)  # deep caves
+    assert not w.is_underground(tx, w.surface[tx, 32] - 1, 32)  # standing on the grass
+    assert w.is_underground(tx, w.surface[tx, 32] + 2, 32)  # in a hole or tunnel
+    assert w.is_underground(tx, WORLD_H - 3, 32)  # deep caves
 
 
 def test_cave_song_replaces_any_song_underground_and_hands_back():
@@ -180,15 +180,15 @@ def test_cave_song_replaces_any_song_underground_and_hands_back():
         g.player = Player(g.world, CHARACTERS[0])
         g.world.weather = weather
         tx = 300
-        g.player.x, g.player.y = tx * TILE + 16, (g.world.surface[tx] - 1) * TILE + 8
+        g.player.x, g.player.y = tx * TILE + 16, (g.world.surface[tx, 32] - 1) * TILE + 8
         step(g, 3)
         before = g.music_track
         assert before != "cave"
-        g.player.y = (g.world.surface[tx] + 3) * TILE + 16
+        g.player.y = (g.world.surface[tx, 32] + 3) * TILE + 16
         log = step(g, 6)
         assert all(abs(b[1] - a[1]) <= MUSIC_FADE_SPEED * DT + 1e-9 for a, b in zip(log, log[1:]))
         assert g.music_track == "cave" and g.music_volume == pytest.approx(1.0)
-        g.player.y = (g.world.surface[tx] - 1) * TILE + 8
+        g.player.y = (g.world.surface[tx, 32] - 1) * TILE + 8
         step(g, 6)
         assert g.music_track == before and g.music_volume == pytest.approx(1.0)
 
@@ -218,7 +218,7 @@ def test_snow_song_plays_only_above_ground_in_the_snow_biome():
         for tx, depth, song in ((plains, -1, elsewhere), (snow, -1, "snow"), (snow, 3, "cave"),
                                 (snow, -1, "snow"), (plains, -1, elsewhere)):
             g.player.x = tx * TILE + 16
-            g.player.y = (g.world.surface[tx] + depth) * TILE + 8
+            g.player.y = (g.world.surface[tx, 32] + depth) * TILE + 8
             log = step(g, 6)
             assert smooth(log)
             assert g.music_track == song and g.music_volume == pytest.approx(1.0)
