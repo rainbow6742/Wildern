@@ -240,6 +240,9 @@ class Game(
             return False
         return self.world.is_underground(int(self.player.x // TILE), int(self.player.y // TILE))
 
+    def player_in_snow(self):
+        return bool(self.player) and self.world.is_snowy(int(self.player.x // TILE))
+
     def is_night(self):
         return self.world_tick % DAY_CYCLE_LENGTH >= NIGHT_START
 
