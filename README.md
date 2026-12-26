@@ -21,8 +21,9 @@ py -3.12 build.py
 This creates `Wildern.exe` in the project folder, with the music built in, so the
 file can be shared on its own. On Linux, `python build.py` creates `dist/Wildern`.
 
-GitHub also builds `Wildern.exe` on every push: open the run under the repository's
-Actions tab and download it from Artifacts.
+GitHub also builds `Wildern.exe` on every push. The newest build of `main` can be
+downloaded from the [latest release](https://github.com/rainbow6742/Wildern/releases/latest);
+builds of other branches are under Artifacts in their run on the Actions tab.
 
 Linux:
 
