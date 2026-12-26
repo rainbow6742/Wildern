@@ -35,10 +35,12 @@ class Game(
         pygame.init()
         pygame.display.set_caption("Wildern")
         self.fullscreen = False
+        # Before the window: whichever is made last keeps the OpenGL context, and the window
+        # stays black without it.
+        self.init_renderer()
         self.screen = self.open_window()
         self.init_music()
         self.mouse_captured = False
-        self.init_renderer()
         self.clock = pygame.time.Clock()
         self.font = PixelFont(20)
         self.small = PixelFont(16)
