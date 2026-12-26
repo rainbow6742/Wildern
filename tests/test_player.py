@@ -10,7 +10,10 @@ from helpers import GROUND, STEP, X, Z, blocks_from, flat_game, hold
 from wildern.blocks import MINING_SECONDS
 from wildern.entities.mobs import Slime, Spider, Zombie
 from wildern.entities.physics import cast_ray, solid_cells
-from wildern.settings import DAY_CYCLE_LENGTH, NIGHT_START, TILE, WORLD_D
+from wildern.game import window
+from wildern.settings import (
+    DAY_CYCLE_LENGTH, MOUSE_SENSITIVITY, NIGHT_START, TILE, WIDTH, WORLD_D,
+)
 
 
 @pytest.mark.parametrize("keys, forward, right", [
@@ -85,6 +88,7 @@ def test_fallen_sand_does_not_trap_the_player():
     assert game.player.y + game.player.height == (GROUND - 1) * TILE
 
 
+@patch.object(window, "CAN_LOCK_MOUSE", True)
 def test_looking_with_mouse_and_keys():
     game = flat_game()
     game.mouse_captured = True
@@ -99,6 +103,31 @@ def test_looking_with_mouse_and_keys():
     with patch.object(pygame.mouse, "get_rel", lambda: (0, 0)):
         game.update_look({**keys, pygame.K_e: True}, 0.1)
     assert game.player.yaw > yaw
+
+
+@patch.object(window, "CAN_LOCK_MOUSE", False)
+def test_looking_around_where_the_mouse_cannot_be_locked():
+    """In WSL the view follows the cursor, and keeps turning while it is at the edge."""
+    game = flat_game()
+    game.update_mouse_capture()
+    assert game.mouse_captured and not pygame.event.get_grab()
+
+    def look(position, focused=True):
+        before = game.player.yaw
+        with patch.object(pygame.mouse, "get_pos", lambda: position), \
+                patch.object(pygame.mouse, "get_focused", lambda: focused):
+            game.update_look({pygame.K_q: False, pygame.K_e: False}, STEP)
+        return math.remainder(game.player.yaw - before, math.tau)
+
+    assert look((480, 270)) == 0  # no jump at the start
+    assert look((530, 270)) == pytest.approx(50 * MOUSE_SENSITIVITY)
+    assert look((530, 270)) == 0
+    look((WIDTH - 1, 270))
+    assert look((WIDTH - 1, 270)) > 0 and look((WIDTH - 1, 270)) > 0
+    look((0, 270))
+    assert look((0, 270)) < 0
+    assert look((0, 270), focused=False) == 0
+    assert look((480, 270)) == 0  # nor when the cursor comes back
 
 
 def test_mouse_is_captured_only_while_playing():

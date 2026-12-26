@@ -70,7 +70,8 @@ python -m pytest tests
 ## Controls
 
 - Move: W, A, S, D or the arrow keys
-- Look around: mouse, or hold Q/E to turn left/right
+- Look around: mouse, or hold Q/E to turn left/right. In WSL, where the mouse cannot be
+  locked, hold it at the window's edge to keep turning
 - Jump: Space; hold it to swim up
 - Swim downward faster: hold Shift in water or lava
 - Mine: hold the left mouse button on the outlined block, up to five blocks away
@@ -165,3 +166,4 @@ under `%APPDATA%\Wildern\worlds`.
 | Bug | Cause | Status |
 | --- | --- | --- |
 | Question marks instead of `•` and `—` in menus, the HUD and the inventory, such as "GATHER ? BUILD ? EXPLORE" on the main menu | These characters were garbled in the font (`PixelFont.GLYPHS` in `wildern/ui.py`) and in the texts, by saving the files with the wrong encoding | Fixed; `tests/test_ui.py` checks that the font has every character used. Save source files as UTF-8 |
+| In WSL the mouse is not captured: it leaves the window and the view stops turning | WSL does not let Linux programs lock the Windows cursor | Worked around: the view follows the cursor and keeps turning while it is at the window's edge. `Wildern.exe` locks the mouse as usual |

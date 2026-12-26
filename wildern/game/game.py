@@ -41,6 +41,7 @@ class Game(
         self.screen = self.open_window()
         self.init_music()
         self.mouse_captured = False
+        self.last_mouse_position = None
         self.clock = pygame.time.Clock()
         self.font = PixelFont(20)
         self.small = PixelFont(16)

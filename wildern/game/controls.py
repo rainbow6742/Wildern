@@ -36,7 +36,7 @@ class ControlsMixin:
         """Turn the view with the captured mouse, or with Q and E."""
         if not self.mouse_captured:
             return
-        dx, dy = pygame.mouse.get_rel()
+        dx, dy = self.mouse_movement(dt)
         turn = (bool(keys[pygame.K_e]) - bool(keys[pygame.K_q])) * KEY_TURN_SPEED * dt
         self.player.turn(dx * MOUSE_SENSITIVITY + turn, -dy * MOUSE_SENSITIVITY)
 
