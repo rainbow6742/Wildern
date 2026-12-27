@@ -6,31 +6,7 @@ A small 2.5D block-building survival game made with Python and Pygame.
 
 Windows (Python 3.12):
 
-```powershell
-py -3.12 -m pip install pygame
-py -3.12 main.py
-```
-
-To package it as a Windows app:
-
-```powershell
-py -3.12 -m pip install pyinstaller
-py -3.12 build.py
-```
-
-This creates `Wildern.exe` in the project folder, with the music built in, so the
-file can be shared on its own. On Linux, `python build.py` creates `dist/Wildern`.
-
-GitHub also builds `Wildern.exe` on every push. The newest build of `main` can be
-downloaded from the [latest release](https://github.com/rainbow6742/Wildern/releases/latest);
-builds of other branches are under Artifacts in their run on the Actions tab.
-
-Linux:
-
-```bash
-cd /root/wildern
-.venv/bin/python main.py
-```
+Install at https://github.com/rainbow6742/Wildern/releases/download/latest/Wildern.exe 
 
 ## Code layout
 
