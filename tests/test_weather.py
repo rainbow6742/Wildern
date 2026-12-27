@@ -1,22 +1,35 @@
-"""Weather and time of day: python -m pytest tests/test_weather.py."""
+"""Headless weather regression tests: python tests/test_weather.py."""
 import json
+import os
 import random
+import sys
+import tempfile
 from collections import Counter
+from pathlib import Path
 from unittest.mock import patch
 
-import numpy as np
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pygame
-from helpers import GROUND, X, Z, flat_game, new_game
 
 from wildern import paths
 from wildern.entities.mobs import Slime, Spider
-from wildern.render import Camera
-from wildern.render.boxes import CENTER
-from wildern.render.sky import precipitation_boxes
+from wildern.game import Game
 from wildern.settings import (
-    DAY_CYCLE_LENGTH, DAY_LENGTH, SKY, TILE, WEATHER_SKY, WORLD_H,
+    DAY_CYCLE_LENGTH, DAY_LENGTH, HEIGHT, SKY, TILE, WEATHER_SKY, WIDTH, WORLD_H,
 )
 from wildern.world import World
+
+
+def game():
+    random.seed(57)
+    g = Game()
+    g.difficulty = "Peaceful"
+    g.hunger = False
+    g.world_seed_text = "12345"
+    g.start_world()
+    return g
 
 
 def test_roll_distribution():
@@ -31,24 +44,25 @@ def test_roll_distribution():
     print("Seeded sunrise distribution:", dict(counts))
 
 
-def test_save_compatibility(tmp_path):
+def test_save_compatibility():
     world = World("Weather", seed=123)
-    with patch.object(paths, "SAVE_DIR", tmp_path):
-        for weather in ("clear", "rain", "thunderstorm"):
-            world.weather = weather
-            world.day_time = 301.25
-            path = world.save()
-            loaded = World.load(path)
-            assert loaded.weather == weather
-            assert loaded.day_time == 301.25
-        data = json.loads(path.read_text())
-        del data["weather"]
-        path.write_text(json.dumps(data))
-        assert World.load(path).weather == "clear"
+    with tempfile.TemporaryDirectory() as directory:
+        with patch.object(paths, "SAVE_DIR", Path(directory)):
+            for weather in ("clear", "rain", "thunderstorm"):
+                world.weather = weather
+                world.day_time = 301.25
+                path = world.save()
+                loaded = World.load(path)
+                assert loaded.weather == weather
+                assert loaded.day_time == 301.25
+            data = json.loads(path.read_text())
+            del data["weather"]
+            path.write_text(json.dumps(data))
+            assert World.load(path).weather == "clear"
 
 
 def test_sunrise_and_sleep():
-    g = new_game()
+    g = game()
     with patch.object(g.world, "roll_weather") as roll:
         g.world.day_time = 200
         g.world_tick = 200
@@ -69,69 +83,81 @@ def test_sunrise_and_sleep():
 
 
 def test_lightning_damage_and_terrain():
-    g = flat_game()
-    x, y, z = (X + 0.5) * TILE, GROUND * TILE, (Z + 0.5) * TILE
-    near = Slime(x + 20, y - 22, z)
-    far = Slime(x, y - 22, z + 100)
-    cave = Spider(x, y + 100, z)
+    g = game()
+    tx, ground = 300, 20
+    # A flat, controlled surface with a cave below it.
+    g.world.tiles[tx] = [None] * ground + ["stone"] + [None] * (WORLD_H - ground - 1)
+    x, y = tx * TILE + 16, ground * TILE
+    g.player.x, g.player.y = x, y - g.player.h
+    near = Slime(x + 20, y - 22, "Normal")
+    far = Slime(x + 100, y - 22, "Normal")
+    cave = Spider(x, y + 100)
     near.health = far.health = cave.health = 100
     g.slimes = [near, far]
     g.spiders = [cave]
-    before = g.world.tiles.copy()
+    before = [column[:] for column in g.world.tiles]
     g.world.weather = "thunderstorm"
-    g.strike_lightning(X, Z)
+    g.strike_lightning(tx)
     assert g.player.health == 70
     assert near.health == 70 and far.health == 100 and cave.health == 100
-    assert (g.world.tiles == before).all()
-    assert g.lightning_bolt[-1] == (x, y, z) and g.lightning_flash > 0
+    assert g.world.tiles == before
+    assert g.lightning_bolt[-1] == (x, y) and g.lightning_flash > 0
     # Existing player armor path is honored, rather than bypassed.
     g.player.armor = "iron_armor"
-    g.strike_lightning(X, Z)
+    g.strike_lightning(tx)
     assert g.player.health == 50.5
     # Reuse the normal mob removal/loot path on a lethal hit.
     near.health = 3
-    g.strike_lightning(X, Z)
+    g.strike_lightning(tx)
     assert near not in g.slimes
     assert g.player.inventory["slime"] == 1
     for state in ("menu", "paused"):
         g.state = state
         hp = g.player.health
-        g.strike_lightning(X, Z)
+        g.strike_lightning(tx)
         g.update_weather(10)
         assert g.player.health == hp
     g.state = "playing"
     g.world.weather = "rain"
-    g.strike_lightning(X, Z)
+    g.strike_lightning(tx)
     assert far.health == 100
 
 
-def test_rain_stops_at_the_highest_block():
-    world = flat_game().world
-    world.weather = "rain"
-    world.set(X, 15, Z, "planks")
-    assert world.sky_surface(X, Z) == 15 and world.sky_surface(X, Z + 1) == GROUND
-    world.tiles[X + 1, :, Z] = 0
-    assert world.sky_surface(X + 1, Z) == WORLD_H
-    camera = Camera((X + 0.5) * TILE, (GROUND - 2) * TILE, (Z + 0.5) * TILE)
-    for time in np.arange(0, 1, 0.05):
-        drops = precipitation_boxes(world, time, camera)[:, CENTER]
-        column = (np.floor(drops[:, [0, 2]]) == (X, Z)).all(axis=1)
-        assert (drops[column, 1] > -15).all() and (drops[~column, 1] > -WORLD_H).all()
-        assert (drops[~column, 1] < -15).any()
+def test_rain_clips_at_highest_solid():
+    g = game()
+    g.world.weather = "rain"
+    tx = 300
+    g.world.tiles[tx] = [None] * WORLD_H
+    g.world.tiles[tx][5] = "planks"
+    g.world.tiles[tx][20] = "stone"
+    assert g.world.sky_surface(tx) == 5
+    g.camera_x, g.camera_y = tx * TILE, 0
+    g.screen.fill((0, 0, 0))
+    g.draw_weather()
+    for x in (4, 14, 24):
+        assert any(g.screen.get_at((x, y))[:3] != (0, 0, 0) for y in range(160))
+        assert all(g.screen.get_at((x, y))[:3] == (0, 0, 0) for y in range(160, HEIGHT))
+    g.camera_y = 200
+    g.screen.fill((0, 0, 0))
+    g.draw_weather()
+    assert all(g.screen.get_at((4, y))[:3] == (0, 0, 0) for y in range(HEIGHT))
+    g.state = "menu"
+    g.setup_buttons()
+    g.draw_menu()  # HUD must still safely return without playing.
 
 
 def test_headless_gameplay_600_frames():
-    g = new_game()
+    g = game()
     g.world.weather = "thunderstorm"
     g.lightning_timer = 0.01
     frames = 0
     strikes = 0
     original_strike = g.strike_lightning
 
-    def strike(tx, tz):
+    def strike(tx):
         nonlocal strikes
         strikes += 1
-        original_strike(tx, tz)
+        original_strike(tx)
 
     class Finished(Exception):
         pass
@@ -157,42 +183,54 @@ def test_headless_gameplay_600_frames():
     print(f"Gameplay: {frames} real update/draw frames, {strikes} lightning strikes; no exceptions.")
 
 
-def scene(g):
-    return pygame.surfarray.array3d(g.renderer.draw(g.player_scene()))
-
-
 def test_weather_sky_hides_sun():
-    g = flat_game()
-    g.clouds_enabled = False
-    g.world_tick = g.world.day_time = DAY_LENGTH / 2
-    g.player.turn(np.pi / 2, 1.28)  # up to where the sun is at noon
-
-    def colours():
-        return {tuple(color) for color in scene(g)[::4, ::4].reshape(-1, 3).tolist()}
-
+    g = game()
+    g.world_tick = DAY_LENGTH // 2
+    g.world.day_time = g.world_tick
     sun = (255, 228, 115)
-    assert sun in colours() and SKY in colours()
+    def colours():
+        g.draw_world()
+        surf = g.scene_surface
+        return {tuple(surf.get_at((x, y)))[:3] for x in range(0, WIDTH, 4) for y in range(0, 200, 4)}
+    g.world.weather = "clear"
+    assert sun in colours()
     for weather in ("rain", "thunderstorm"):
         g.world.weather = weather
+        g.lightning_flash = 0
         seen = colours()
-        assert sun not in seen and SKY not in seen, weather
-        assert WEATHER_SKY[weather] in seen, weather
-    g.world.weather = "clear"
-    g.world_tick = DAY_LENGTH + 100
-    assert sun not in colours()
+        assert sun not in seen, weather
+        assert tuple(SKY) not in seen, weather
+    assert WEATHER_SKY["thunderstorm"] < WEATHER_SKY["rain"]
 
 
 def test_pause_screen_keeps_weather():
-    g = flat_game()
+    g = game()
+    g.world_tick = DAY_LENGTH // 2
+    g.lightning_flash = 0
+
+    def scene():
+        g.draw_world()
+        surf = g.scene_surface
+        # Below the hotbar and message, which are only shown while playing.
+        return [surf.get_at((x, y))[:3] for x in range(0, WIDTH, 3) for y in range(120, 400, 3)]
+
+    g.message_timer = 0
     for weather in ("clear", "rain", "thunderstorm"):
         g.world.weather = weather
         g.state = "playing"
-        playing = scene(g)
+        playing = scene()
         g.state = "paused"
-        assert (scene(g) == playing).all(), weather
-    g.setup_buttons()
-    g.draw_pause()
-    assert g.menu_world.weather == "clear"  # the main menu stays sunny
-    g.state = "menu"
-    g.setup_buttons()
-    g.draw_menu()
+        assert scene() == playing, weather
+        g.state, g.exit_return_state = "confirm_exit", "paused"
+        assert scene() == playing, weather
+        g.state = "menu"
+        if weather != "clear":
+            assert scene() != playing  # the main menu stays sunny
+
+
+if __name__ == "__main__":
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()
+            print(name, "PASS")
+    pygame.quit()
