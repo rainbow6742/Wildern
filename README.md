@@ -8,6 +8,16 @@ Windows:
 
 Install at https://github.com/rainbow6742/Wildern/releases/download/latest/Wildern.exe 
 
+<div align="center">
+
+[![Download Wildern for Windows](https://shields.io)](https://github.com)
+
+![GitHub release (latest by date)](https://shields.io)
+![GitHub all releases](https://shields.io)
+
+</div>
+
+
 ## Code layout
 
 `main.py` only starts the game; the code lives in the `wildern` package.
