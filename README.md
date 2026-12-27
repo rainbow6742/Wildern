@@ -4,7 +4,7 @@ A small 2.5D block-building survival game made with Python and Pygame.
 
 ## Run
 
-Windows (Python 3.12):
+Windows:
 
 Install at https://github.com/rainbow6742/Wildern/releases/download/latest/Wildern.exe 
 
