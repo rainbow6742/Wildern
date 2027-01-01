@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pygame
 
-from topdown.game import Controls, Game, cell_at
+from topdown.game import Controls, Game
 from topdown.hud import Hud
 from topdown.sprites import Sprites
 from topdown.title import Title
@@ -124,7 +124,7 @@ class App:
         elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             self._mining = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
-            game.place(cell_at(self._mouse_in_level()))
+            game.place(*game.spot_for_placing(self._mouse_in_level()))
         elif event.type == pygame.MOUSEWHEEL and event.y:
             game.select_next(-1 if event.y > 0 else 1)
 
@@ -132,7 +132,8 @@ class App:
         held = {MOVES[key] for key in self._keys if key in MOVES}
         direction = sum(x for x, _ in held), sum(y for _, y in held)
         depth = self.game.depth
-        self.game.update(delta, Controls(direction, self._mouse_in_level(), self._mining,
+        self.game.update(delta, Controls(direction, self._mouse_in_level(),
+                                         pygame.KSCAN_SPACE in self._keys, self._mining,
                                          self._mining_started))
         self._mining_started = False
         # Glides after the player, but is there at once on another level.

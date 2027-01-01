@@ -80,7 +80,7 @@ Mobs hit about once a second while touching the player. The larom waits for lava
 ## 5. World
 
 - [ ] Snow area with snow, ice and snowy trees; ice is slippery
-- [x] Digging down through every spot, into caves without end, shown as a flat map
+- [x] Digging down through every spot, into caves without end, seen from straight above
 - [ ] Deeper caves with deepslate, diamond and lava (decision 1); lava costs 15 health
       per second and glows
 - [ ] Digging up snow, once there is a snow area

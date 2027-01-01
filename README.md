@@ -18,17 +18,25 @@ it again to update.
 | Key | Action |
 | --- | --- |
 | WASD or arrows | Move |
+| Space | Jump |
 | Left mouse (hold) | Chop, mine, or dig up the ground |
-| Right mouse | Place the selected item |
+| Right mouse | Place the selected item, also on top of blocks |
 | 1-9 or mouse wheel | Select an item |
 | E | Enter the cave, or climb a ladder |
 | F4 | Fullscreen |
 
 You start with planks and torches to build with.
 
-Digging turns the picture into a flat map, on which darker squares are deeper. Dig through all
-four layers of a spot and you fall into the cave below, where the picture is at a tilt again.
+While you dig, you look at the world from straight above, flat like a map; darker ground is
+deeper. Dig through all four layers of a spot and you fall into the cave below, where the picture is at a tilt again.
 There is a ladder back up wherever you land.
+
+You jump one and a half blocks high: onto a block, out of a hole of one layer, or over a hole.
+Blocks can be stacked up to six high. Standing on a block, right-click next to it to build on at
+the same height: a bridge, also over water. Two blocks of room are enough to walk under it. To
+get out of a deeper hole, dig yourself steps, or jump and place a block below you. You can also
+mine the sides: hold the left mouse button on one to open it up as deep as you stand, and walk
+in.
 
 ## Development
 

@@ -1,11 +1,15 @@
 """The player walks in eight directions. The position is at the feet, which decides whether
-they are drawn in front of or behind things."""
+they are drawn in front of or behind things. Heights are in blocks, see MapData.height()."""
 import math
 
 from topdown.catalog import OBJECTS, TILE
+from topdown.map_data import BODY_HEIGHT
 
 SPEED = 84.0
 FEET_RADIUS = 5.0
+GRAVITY = 48.0  # Blocks per second, per second
+JUMP_HEIGHT = 1.5
+JUMP_SPEED = math.sqrt(2 * GRAVITY * JUMP_HEIGHT)
 FEET_UP = 2.0  # The feet are a circle, this far above the position
 
 
@@ -13,13 +17,32 @@ class Player:
     def __init__(self):
         self.x = self.y = 0.0
         self.facing = (0, 1)
+        self.z = 0.0  # Height of the feet; everything higher is a wall
+        self.ground = 0  # Height of what is below the feet
+        self.rise = 0.0  # Speed upwards
         self.using = False  # Set while working on a block: stands still and swings the tool
         self.moving = False
         self.clock = 0.0  # Seconds in the current animation
 
-    def stand_on(self, cell):
+    def stand_on(self, level, cell):
         self.x, self.y = (cell[0] + 0.5) * TILE, (cell[1] + 0.5) * TILE
+        self.z = self.ground = level.floor(cell, math.inf)
+        self.rise = 0.0
         self.moving = False
+
+    def jump(self, level):
+        self.ground = level.floor(self.cell, self.z)  # It may have been dug away only just now
+        if not (self.airborne or self.using):
+            self.rise = JUMP_SPEED
+
+    @property
+    def airborne(self):
+        return self.z > self.ground or self.rise > 0
+
+    @property
+    def layer(self):
+        """How many layers down in a hole the ground below the feet is."""
+        return max(0, -self.ground)
 
     @property
     def cell(self):
@@ -27,6 +50,8 @@ class Player:
 
     def update(self, level, direction, delta):
         motion = self.motion
+        self._rise_or_fall(level, delta)
+        self._push_out(level)
         x, y = (0, 0) if self.using else direction
         before = self.x, self.y
         length = math.hypot(x, y)
@@ -36,6 +61,9 @@ class Player:
             self.y += y / length * SPEED * delta
             self._face_along(x / length, y / length)
             self._push_out(level)
+            if level.stops(self.cell, self.z):  # Nobody is ever moved into a wall
+                self.x, self.y = before
+            self.ground = level.floor(self.cell, self.z)
         # Walking against a wall should not look like walking.
         self.moving = math.dist(before, (self.x, self.y)) > 8 * delta
         self.clock = self.clock + delta if self.motion == motion else 0.0
@@ -64,12 +92,24 @@ class Player:
         self.facing = ((1 if x > 0 else -1, 0) if abs(x) >= abs(y)
                        else (0, 1 if y > 0 else -1))
 
+    def _rise_or_fall(self, level, delta):
+        self.ground = level.floor(self.cell, self.z)
+        if not self.airborne:
+            return
+        highest = max(self.z, level.ceiling(self.cell, self.z) - BODY_HEIGHT)
+        self.z += self.rise * delta - GRAVITY / 2 * delta ** 2
+        self.rise -= GRAVITY * delta
+        if self.z > highest:  # The head bumps into a bridge
+            self.z, self.rise = highest, 0.0
+        if self.z <= self.ground:
+            self.z, self.rise = self.ground, 0.0
+
     def _push_out(self, level):
         """Moves the feet out of solid things, which also slides them around corners."""
         column, row = self.cell
         # Two cells away, because the cave mouth is three wide.
         near = [body for y in range(row - 1, row + 2) for x in range(column - 2, column + 3)
-                if (body := solid_rect(level, (x, y)))]
+                if (body := solid_rect(level, (x, y), self.z))]
         for _ in range(2):
             for left, top, right, bottom in near:
                 y = self.y - FEET_UP
@@ -82,10 +122,14 @@ class Player:
                     self.y += away_y * push
 
 
-def solid_rect(level, cell):
-    """(left, top, right, bottom) of the solid part of a cell, or None."""
-    if not level.is_solid(cell):
+def solid_rect(level, cell, z):
+    """(left, top, right, bottom) of the part of a cell that stops someone at a height, or
+    None."""
+    if not level.stops(cell, z):
         return None
-    width, height = OBJECTS.get(level.objects.get(cell), {}).get("body", (TILE, TILE))
+    width, height = TILE, TILE
+    if -level.dug.get(cell, 0) <= z and level.floor(cell, z) > z:
+        # Not the ground itself, but what stands on it, which can be smaller
+        width, height = OBJECTS.get(level.objects.get(cell), {}).get("body", (TILE, TILE))
     x, y = (cell[0] + 0.5) * TILE, (cell[1] + 0.5) * TILE
     return x - width / 2, y - height / 2, x + width / 2, y + height / 2

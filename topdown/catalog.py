@@ -2,6 +2,7 @@
 ground is made of."""
 
 TILE = 16
+BLOCK_HEIGHT = 12  # Pixels of the front of a block, at a tilt
 
 # Things that stand on a map cell.
 #   sheet, region  where the picture is (x, y, width, height); its bottom middle sits on the cell
@@ -11,36 +12,33 @@ TILE = 16
 #   drop, amount   what mining gives
 #   light          colour of the light it gives off
 #   leads          levels up (-1) or down (1) that it takes the player
-#   color          how it looks on the flat map
 OBJECTS = {
     "tree": {"sheet": "trees", "region": (0, 0, 32, 48), "body": (10, 10),
-             "seconds": 1.2, "drop": "wood", "amount": 3, "color": (62, 134, 62)},
+             "seconds": 1.2, "drop": "wood", "amount": 3},
     "tree_light": {"sheet": "trees", "region": (32, 0, 32, 48), "body": (10, 10),
-                   "seconds": 1.2, "drop": "wood", "amount": 3, "color": (84, 146, 58)},
+                   "seconds": 1.2, "drop": "wood", "amount": 3},
     "stone": {"sheet": "blocks", "region": (0, 0, 16, 28), "body": (16, 16),
-              "seconds": 0.7, "drop": "stone", "amount": 1, "color": (126, 130, 137)},
+              "seconds": 0.7, "drop": "stone", "amount": 1},
     "coal": {"sheet": "blocks", "region": (16, 0, 16, 28), "body": (16, 16),
-             "seconds": 1.0, "drop": "coal", "amount": 1, "color": (47, 48, 51)},
+             "seconds": 1.0, "drop": "coal", "amount": 1},
     "copper": {"sheet": "blocks", "region": (32, 0, 16, 28), "body": (16, 16),
-               "seconds": 1.2, "drop": "copper", "amount": 1, "color": (192, 111, 66)},
+               "seconds": 1.2, "drop": "copper", "amount": 1},
     "iron": {"sheet": "blocks", "region": (48, 0, 16, 28), "body": (16, 16),
-             "seconds": 1.4, "drop": "iron", "amount": 1, "color": (226, 184, 152)},
+             "seconds": 1.4, "drop": "iron", "amount": 1},
     "planks": {"sheet": "blocks", "region": (64, 0, 16, 28), "body": (16, 16),
-               "seconds": 0.5, "drop": "planks", "amount": 1, "color": (187, 139, 77)},
+               "seconds": 0.5, "drop": "planks", "amount": 1},
     "wood": {"sheet": "blocks", "region": (80, 0, 16, 28), "body": (16, 16),
-             "seconds": 0.6, "drop": "wood", "amount": 1, "color": (142, 96, 52)},
-    "bedrock": {"sheet": "blocks", "region": (96, 0, 16, 28), "body": (16, 16),
-                "color": (62, 60, 72)},
+             "seconds": 0.6, "drop": "wood", "amount": 1},
+    "bedrock": {"sheet": "blocks", "region": (96, 0, 16, 28), "body": (16, 16)},
     "torch": {"sheet": "torch", "region": (0, 0, 16, 28), "frames": 4, "seconds": 0.1,
-              "drop": "torch", "amount": 1, "light": (255, 184, 102), "color": (246, 190, 74)},
+              "drop": "torch", "amount": 1, "light": (255, 184, 102)},
     "cave_mouth": {"sheet": "cave_mouth", "region": (0, 0, 48, 40), "body": (48, 16),
-                   "leads": 1, "color": (34, 30, 42)},
-    "ladder": {"sheet": "blocks", "region": (112, 0, 16, 28), "leads": -1,
-               "color": (190, 142, 82)},
+                   "leads": 1},
+    "ladder": {"sheet": "blocks", "region": (112, 0, 16, 28), "leads": -1},
     "dirt": {"sheet": "blocks", "region": (128, 0, 16, 28), "body": (16, 16),
-             "seconds": 0.32, "drop": "dirt", "amount": 1, "color": (125, 83, 48)},
+             "seconds": 0.32, "drop": "dirt", "amount": 1},
     "sand": {"sheet": "blocks", "region": (144, 0, 16, 28), "body": (16, 16),
-             "seconds": 0.24, "drop": "sand", "amount": 1, "color": (222, 201, 134)},
+             "seconds": 0.24, "drop": "sand", "amount": 1},
 }
 
 # Items in hotbar order; the order is also their column in items.png.
@@ -68,6 +66,11 @@ DIG_SECONDS = {"dirt": 0.32, "sand": 0.24, "stone": 0.7}
 
 # Crafting does not exist yet, so the player starts with something to build with.
 STARTER_ITEMS = {"planks": 20, "torch": 10}
+
+
+def is_block(name):
+    """Blocks fill their cell. They can be stood on and stacked. Also takes None."""
+    return OBJECTS.get(name, {}).get("body") == (TILE, TILE)
 
 
 def is_tree(name):

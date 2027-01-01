@@ -1,7 +1,11 @@
 """One level of the world as plain data, without pygame, so it can be generated, tested and
 (later) saved on its own."""
-from topdown.catalog import DIG_SECONDS, LAYERS, OBJECTS
+import math
 
+from topdown.catalog import DIG_SECONDS, LAYERS, OBJECTS, is_block
+
+MAX_HEIGHT = 6  # Blocks above the ground that can be stacked
+BODY_HEIGHT = 1.7  # Blocks; the room that the player needs under a bridge
 # Clockwise from the top; edge_mask() counts on this order.
 SIDES = ((0, -1), (1, 0), (0, 1), (-1, 0))
 
@@ -12,6 +16,9 @@ class MapData:
         self.ground = {}   # "grass", "sand", "water" or "cave" per cell, as generated
         self.dug = {}      # number of layers dug away per cell; untouched cells are left out
         self.objects = {}  # name in OBJECTS per cell; empty cells are left out
+        self.above = {}    # list of names stacked on the object, from the bottom up
+        # Blocks with room below them, and what stands on those: {height of the bottom: name}
+        self.bridges = {}
         self.decor = {}    # flowers and such per cell, as a column in decor.png
         self.spawn = (0, 0)
         # Levels with a sky follow the time of day; the others are always dark.
@@ -31,16 +38,58 @@ class MapData:
 
     def is_hole(self, cell):
         """Whether someone on the cell falls through. A block on top closes the hole."""
-        return (cell in self.dug and cell not in self.objects
-                and self.surface(cell) == "hole")
+        return (cell in self.dug and self.surface(cell) == "hole"
+                and "body" not in OBJECTS.get(self.objects.get(cell), ()))
+
+    def things(self, cell):
+        """Everything that stands on the cell, from the bottom up."""
+        if cell not in self.objects:
+            return []
+        return [self.objects[cell], *self.above.get(cell, ())]
+
+    def top(self, cell):
+        """Name of the highest thing on the cell, or None."""
+        above = self.above.get(cell)
+        return above[-1] if above else self.objects.get(cell)
+
+    def height(self, cell):
+        """Height of the stack on the ground of a cell, in blocks above the untouched ground;
+        below zero in a hole. Infinite for what nobody can get onto. Leaves out bridges."""
+        if not self.is_inside(cell) or self.ground[cell] == "water":
+            return math.inf
+        things = self.things(cell)
+        if things and "body" in OBJECTS[things[0]] and not is_block(things[0]):
+            return math.inf
+        return sum(map(is_block, things)) - self.dug.get(cell, 0)
+
+    def floor(self, cell, z):
+        """What someone at a height stands on or falls to: a bridge, or the ground."""
+        height = self.height(cell)
+        return max((bottom + 1 for bottom, name in self.bridges.get(cell, {}).items()
+                    if bottom + 1 <= z and is_block(name)),
+                   default=height) if cell in self.bridges else height
+
+    def ceiling(self, cell, z):
+        """The lowest bridge above a height, or infinite."""
+        return min((bottom for bottom, name in self.bridges.get(cell, {}).items()
+                    if bottom >= z and is_block(name)), default=math.inf)
+
+    def stops(self, cell, z):
+        """Whether the cell has no room for someone with their feet at a height."""
+        return self.floor(cell, z) > z or any(
+            z - 1 < bottom < z + BODY_HEIGHT and is_block(name)
+            for bottom, name in self.bridges.get(cell, {}).items())
 
     def is_solid(self, cell):
         """Whether the cell stops someone for now. Water does; outside the map is a wall."""
         return (not self.is_inside(cell) or self.ground[cell] == "water"
                 or "body" in OBJECTS.get(self.objects.get(cell), ()))
 
-    def can_mine(self, cell):
-        return cell in self.objects and "seconds" in OBJECTS[self.objects[cell]]
+    def can_mine(self, cell, bridge=None):
+        """Whether the highest thing on the ground can be mined, or the bridge at a height."""
+        if bridge is not None:
+            return bridge in self.bridges.get(cell, ())
+        return cell in self.objects and "seconds" in OBJECTS[self.top(cell)]
 
     def can_dig(self, cell):
         """Whether the ground itself can be dug. What stands on it has to go first."""
@@ -48,23 +97,73 @@ class MapData:
                 and self.ground[cell] in LAYERS and self.surface(cell) != "hole")
 
     def can_place(self, cell):
-        """Whether something can be put here. The ways in and out always stay free."""
+        """Whether something can be put here, on the ground or on a block. The ways in and out
+        always stay free."""
         return (self.is_inside(cell) and self.ground[cell] != "water"
-                and cell not in self.objects and self.portal_near(cell, 1) is None)
+                and (cell not in self.objects or is_block(self.top(cell))
+                     and self.height(cell) < MAX_HEIGHT)
+                and self.height(cell) < self.ceiling(cell, -math.inf)
+                and self.portal_near(cell, 1) is None)
 
-    def work_at(self, cell):
+    def can_bridge(self, cell, bottom):
+        """Whether a block can float here, against the side of another one. Also over water."""
+        if not self.is_inside(cell) or not 0 <= bottom < MAX_HEIGHT:
+            return False
+        name = self.objects.get(cell)
+        if self.ground[cell] != "water" and (
+                self.height(cell) > bottom
+                or self.height(cell) == bottom and name and not is_block(self.top(cell))):
+            return False
+        return (bottom not in self.bridges.get(cell, ()) and self.portal_near(cell, 1) is None
+                and any(self.has_block((cell[0] + x, cell[1] + y), bottom) for x, y in SIDES))
+
+    def can_place_on_bridge(self, cell, bottom):
+        return (bottom < MAX_HEIGHT and bottom not in self.bridges[cell]
+                and is_block(self.bridges[cell].get(bottom - 1)))
+
+    def has_block(self, cell, bottom):
+        """Whether there is a block with its bottom at a height."""
+        if is_block(self.bridges.get(cell, {}).get(bottom)):
+            return True
+        return is_block(self.objects.get(cell)) and (
+            -self.dug.get(cell, 0) <= bottom < self.height(cell))
+
+    def work_at(self, cell, bridge=None):
         """(seconds, item, amount) for mining or digging a cell, or None."""
-        if self.can_mine(cell):
-            row = OBJECTS[self.objects[cell]]
+        if self.can_mine(cell, bridge):
+            row = OBJECTS[self.top(cell) if bridge is None else self.bridges[cell][bridge]]
             return row["seconds"], row["drop"], row["amount"]
-        if self.can_dig(cell):
+        if bridge is None and self.can_dig(cell):
             item = LAYERS[self.ground[cell]][self.dug.get(cell, 0)]
             return DIG_SECONDS[item], item, 1
         return None
 
-    def put(self, cell, name):
-        self.objects[cell] = name
+    def put(self, cell, name, bridge=None):
+        """Puts something on the ground of a cell, on top of what is there already, or with its
+        bottom at the height of a bridge."""
+        if bridge is not None and bridge != self.height(cell):
+            self.bridges.setdefault(cell, {})[bridge] = name
+            return
+        if cell in self.objects:
+            self.above.setdefault(cell, []).append(name)
+        else:
+            self.objects[cell] = name
         self.decor.pop(cell, None)
+
+    def take(self, cell, bridge=None):
+        """Takes away the highest thing on the ground, or the bridge at a height."""
+        if bridge is not None:
+            del self.bridges[cell][bridge]
+            if not self.bridges[cell]:
+                del self.bridges[cell]
+            return
+        above = self.above.get(cell)
+        if not above:
+            del self.objects[cell]
+            return
+        above.pop()
+        if not above:
+            del self.above[cell]
 
     def dig(self, cell):
         self.dug[cell] = self.dug.get(cell, 0) + 1
@@ -78,10 +177,12 @@ class MapData:
         return None
 
     def free_cell_near(self, cell):
-        """The closest cell to stand on, if possible just below the given one."""
+        """The closest cell to stand on, if possible just below the given one. Not one that
+        was dug: its sides would keep the player in."""
         for near in cells_around(cell, max(self.size)):
-            if near != cell and near not in self.objects and not (
-                    self.is_solid(near) or self.is_hole(near)):
+            if (near != cell and near not in self.objects and near not in self.dug
+                    and near not in self.bridges
+                    and not self.is_solid(near)):
                 return near
         return cell
 

@@ -47,7 +47,7 @@ class Hud:
                   (SIZE[0] - 6, 5), 9, align=1)
         if game.depth:
             self.text(screen, f"Cave {game.depth}", (SIZE[0] - 6, 17), 9, CREAM, 1)
-        self.text(screen, "WASD move   Left: mine or dig   Right: place   "
+        self.text(screen, "WASD move   Space: jump   Left: mine or dig   Right: place   "
                   f"1-{len(ITEMS)}: item   F4: fullscreen", (6, 5), 8, (205, 205, 205))
 
     def text(self, screen, text, at, size, color=WHITE, align=0.0, alpha=1.0):

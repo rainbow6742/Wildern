@@ -31,7 +31,12 @@ changing the data is enough to change the picture.
 - Level 0 is the island, and the caves below it go on without end. All levels have the same
   size, because a hole leads to the same cell one level down.
 - Digging (`MapData.dug`) is about the ground, mining about what stands on it. Digging turns on
-  the flat map (`Game.flat`); arriving on another level turns it off.
+  the view from straight above (`Game.flat`); leaving the hole turns it off.
+- Heights are in blocks above the untouched ground (`MapData.height()`), below zero in holes.
+  Everything higher than `Player.z` is a wall to the player. Blocks are stacked in
+  `MapData.above`, and blocks with room below them are in `MapData.bridges`, by the height of
+  their bottom. Ask `floor()` and `stops()` where someone can be; change a level with `put()`,
+  `take()` and `dig()`, which keep that in order.
 
 ### Adding an object or item
 
@@ -49,7 +54,7 @@ Running that script overwrites all sheets, so do not run it once real art has be
 
 ## Checking your work
 
-Tests do not show how things look. After a visual change, save a screenshot and look at it.
+Tests do not show how things look. After a visual change, save a screenshot and look at it. For smaller change, just ask me to test, it's faster.
 This works without a window:
 
 ```bash
@@ -62,6 +67,8 @@ SDL_VIDEODRIVER=dummy .venv/bin/python main.py --play --seed 7 --frames 60 --scr
 - `tools/` uses the standard library only.
 
 ## Builds and releases
+
+Always let me test the app locally first before pushing or submitting a PR.
 
 `.github/workflows/build.yml` tests every push, builds the exe on Windows and starts it there.
 **A push to `main` also replaces the public "Latest build" download**, so `main` has to stay

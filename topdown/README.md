@@ -12,7 +12,7 @@ How to play, run, test and build it is in the [main README](../README.md).
 | `world.py` | All levels of a world, and landing in a cave |
 | `player.py` | Movement and collisions |
 | `game.py` | The rules: mining, digging, placing, travelling between levels, time |
-| `view.py`, `sprites.py`, `lights.py` | Draw a level, at a tilt or as a flat map |
+| `view.py`, `sprites.py`, `lights.py` | Draw a level, at a tilt or from straight above |
 | `hud.py`, `title.py` | Hotbar and texts; title screen |
 | `app.py` | Window, input, main loop and command-line options |
 | `../tests/test_topdown.py` | The tests |
@@ -26,4 +26,6 @@ own, save over a PNG with the same size and layout (the layouts are described in
 script), and do not run the script again. `player.png` has 32x32 frames: rows are down, up
 and right; columns are idle x2, walk x4 and tool swing x3. Left is right, mirrored.
 
-The flat map has no pictures: its colors are in `catalog.py` and `view.py`.
+While digging, everything is seen from straight above. That uses the same pictures, cut down to
+the part on top (`TOPS` in `sprites.py`). Only the player has a sheet of their own for it,
+`player_above.png`: one row, facing down, with the same columns as `player.png`.

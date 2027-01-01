@@ -417,7 +417,50 @@ def player():
     sheet.save("player.png")
 
 
+def player_above_frame(kind, n):
+    """Seen from straight above, facing down."""
+    img = Img(32, 32)
+    step = (2, 0, -2, 0)[n] if kind == "walk" else 0
+    for x, side in ((13, 1), (17, -1)):
+        if step:
+            img.rect(x, 15 + step * side, 3, 4, BOOTS)
+    img.rect(10, 13, 12, 6, SHIRT)
+    img.rect(10, 13, 12, 2, shade(SHIRT, -24))
+    img.rect(9, 15 - step, 2, 5, shade(SHIRT, -12))
+    img.rect(9, 20 - step, 2, 2, SKIN)
+    if kind == "use":
+        x, y = ((24, 20), (21, 25), (16, 27))[n]
+        img.line(21, 18, x, y, WOOD)
+        dx, dy = x - 21, y - 18
+        length = math.hypot(dx, dy)
+        px, py = -dy / length * 3, dx / length * 3
+        img.line(round(x - px), round(y - py), round(x + px), round(y + py),
+                 (176, 184, 192), 2)
+        img.rect(20, 17, 2, 3, SKIN)
+    else:
+        img.rect(21, 15 + step, 2, 5, shade(SHIRT, -12))
+        img.rect(21, 20 + step, 2, 2, SKIN)
+    img.rect(12, 11, 8, 10, HAIR)
+    img.rect(11, 12, 10, 7, HAIR)
+    img.rect(13, 20, 6, 1, SKIN)
+    img.rect(13, 13, 5, 1, shade(HAIR, 24))
+    img.rect(12, 14, 1, 3, shade(HAIR, 24))
+    img.outline(NIGHT)
+    return img
+
+
+def player_above():
+    """32x32 frames, facing down; the game turns them. Columns as in player.png."""
+    sheet = Img(32 * 9, 32)
+    frames = [("idle", 0), ("idle", 1), *(("walk", n) for n in range(4)),
+              *(("use", n) for n in range(3))]
+    for col, (kind, n) in enumerate(frames):
+        sheet.paste(player_above_frame(kind, n), col * 32, 0)
+    sheet.save("player_above.png")
+
+
 if __name__ == "__main__":
-    for draw in (ground, shores, blocks, torch, trees, cave_mouth, decor, items, player):
+    for draw in (ground, shores, blocks, torch, trees, cave_mouth, decor, items, player,
+                 player_above):
         draw()
     print("Wrote", ", ".join(sorted(p.name for p in ASSETS.glob("*.png"))))

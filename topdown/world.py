@@ -26,9 +26,11 @@ class World:
             name = level.objects.get(near)
             if name != "bedrock" and "body" in OBJECTS.get(name, ()):
                 del level.objects[near]
+                level.above.pop(near, None)
         if level.portal_near(cell, 2) is None:
             # Preferably behind the player, where it does not hide them.
             for near in ((cell[0], cell[1] - 1), *cells_around(cell, 1)):
-                if near != cell and near not in level.objects and not level.is_hole(near):
+                if near != cell and near not in level.objects and (
+                        near not in level.bridges and not level.is_hole(near)):
                     level.put(near, "ladder")
                     break

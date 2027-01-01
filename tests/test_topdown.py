@@ -1,6 +1,7 @@
 """Tests for the game in topdown/: its tables, its levels, and playing it without a window."""
 import math
 import os
+import random
 
 import pytest
 
@@ -158,7 +159,7 @@ def test_trees_can_be_clicked_on_their_leaves(game):
     tree = near(game, 0, 2)
     game.level.put(tree, "tree")
     x, y = center_of(tree)
-    assert game.cell_for_mining((x, y - 28)) == tree
+    assert game.cell_under((x, y - 28)) == tree
     game.mine(tree, 2.0)
     assert game.inventory["wood"] == 3
 
@@ -209,7 +210,7 @@ def test_digging_is_flat_until_landing_in_a_cave(game):
     assert game.flatness == 1
     for _ in range(3):
         game.mine(cell, 9.0)
-    run(game, 0.1)
+    run(game, 0.45)
     assert game.travelling
     run(game, 1)
     assert game.depth == 1 and not game.travelling and game.curtain == 0
@@ -247,9 +248,276 @@ def test_walking_into_a_hole_and_closing_one(game):
     assert game.depth == 1
 
 
+def test_holes_have_walls(game):
+    cell = game.player.cell
+    game.player.x += 6  # Partly over the edge
+    for _ in range(2):
+        game.mine(cell, 9.0)
+    for x in (-1, 0, 1):
+        for y in (-1, 0, 1):
+            run(game, 0.5, direction=(x, y))
+            assert game.player.cell == cell, "nobody can walk out of a hole"
+    # Holding the button on the side takes it away as deep as the player is, and no deeper.
+    side = near(game, 1, 0)
+    at = center_of(side)
+    game.update(STEP, Controls(mouse=at, mine=True, mine_started=True))
+    run(game, 3, mouse=at, mine=True)
+    assert game.level.dug[side] == 2
+    run(game, 0.5, direction=(1, 0))
+    assert game.player.cell == side
+    run(game, 0.5, direction=(1, 0))
+    assert game.player.cell == side, "behind it is the next wall"
+    # A new click does go deeper.
+    at = center_of(cell)
+    game.update(STEP, Controls(mouse=at, mine=True, mine_started=True))
+    run(game, 0.8, mouse=at, mine=True)
+    assert game.level.dug[cell] == 3
+    run(game, 0.5, direction=(-1, 0))
+    run(game, 0.5, direction=(1, 0))
+    assert game.player.cell == cell, "stepping down works, back up does not"
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_nobody_slips_out_of_a_hole(game, seed):
+    """Walks about at random, also in slow frames, in a hole with a tree at its edge."""
+    rng = random.Random(seed)
+    inside = {near(game, x, y) for x, y in ((0, 0), (1, 0), (1, 1), (2, 1))}
+    for cell in inside:
+        game.level.dug[cell] = 2
+    game.level.put(near(game, 2, 0), "tree")
+    for _ in range(3000):
+        controls = Controls((rng.randint(-1, 1), rng.randint(-1, 1)), jump=rng.random() < 0.3)
+        for _ in range(rng.randint(1, 4)):
+            game.update(rng.choice((STEP, 0.05)), controls)
+            assert game.player.cell in inside
+
+
+def test_jumping_gets_one_layer_up_and_the_angle_ends(game):
+    cell, up = game.player.cell, near(game, 1, 0)
+    for _ in range(2):
+        game.mine(cell, 9.0)
+    run(game, 0.5, direction=(1, 0), jump=True)
+    assert game.player.cell == cell, "two layers are too high"
+    run(game, 0.5)
+    game.mine(up, 9.0)
+    run(game, 0.25, direction=(1, 0), jump=True)
+    assert game.player.cell == up
+    run(game, 0.5)
+    assert game.player.layer == 1 and game.flat
+    run(game, 0.6, direction=(1, 0), jump=True)
+    run(game, 0.5)
+    assert game.player.layer == 0 and not game.flat and game.flatness == 0
+
+
+def test_jumping_over_a_hole(game):
+    dig_through(game, near(game, 1, 0))
+    run(game, 0.45, direction=(1, 0), jump=True)
+    run(game, 0.5)
+    assert game.depth == 0 and game.player.cell[0] == game.level.spawn[0] + 2
+
+
+def test_a_jump_is_one_and_a_half_blocks_high(game):
+    highest = 0
+    for i in range(60):
+        game.update(STEP, Controls(jump=i == 0))
+        highest = max(highest, game.player.z)
+    assert highest == pytest.approx(1.5, abs=0.02)
+    assert game.player.z == 0 and not game.player.airborne
+
+
+def test_stacking_and_climbing_blocks(game):
+    low, high = near(game, 1, 0), near(game, 2, 0)
+    assert game.place(low) and game.place(high) and game.place(high)
+    assert (game.level.height(low), game.level.height(high)) == (1, 2)
+    run(game, 0.5, direction=(1, 0))
+    assert game.player.z == 0, "walking does not get up a block"
+    run(game, 0.25, direction=(1, 0), jump=True)
+    run(game, 0.4)
+    assert game.player.cell == low and game.player.z == 1
+    run(game, 0.25, direction=(1, 0), jump=True)
+    run(game, 0.4)
+    assert game.player.cell == high and game.player.z == 2
+    run(game, 1, direction=(1, 0))
+    assert game.player.z == 0, "falls off the far side"
+    run(game, 1.5, direction=(-1, 0), jump=True)
+    assert game.player.z < 2 and game.player.cell[0] > high[0], "two blocks are too high"
+    game.mine(high, 9.0)
+    assert game.level.height(high) == 1, "the highest block goes first"
+    game.mine(high, 9.0)
+    assert high not in game.level.objects and game.inventory["planks"] == 19
+
+
+def test_stacks_have_a_limit_and_torches_end_them(game):
+    cell = near(game, 1, 1)
+    for _ in range(9):
+        game.place(cell)
+    assert game.level.height(cell) == 6
+    other = near(game, -1, 1)
+    assert game.place(other)
+    game.selected = "torch"
+    assert game.place(other) and not game.place(other)
+    assert game.level.things(other) == ["planks", "torch"]
+
+
+def test_building_up_below_oneself(game):
+    cell = game.player.cell
+    assert not game.place(cell)
+    run(game, 0.2, jump=True)
+    assert game.place(cell)
+    run(game, 0.5)
+    assert game.player.z == 1 and game.player.cell == cell
+
+
+def test_blocks_fill_a_hole(game):
+    cell = near(game, 1, 0)
+    for _ in range(2):
+        game.mine(cell, 9.0)
+    assert game.place(cell)
+    assert game.level.height(cell) == -1
+    assert game.place(cell)
+    run(game, 0.2, direction=(1, 0))
+    assert game.player.cell == cell and game.player.z == 0
+
+
+def stand_on_pillar(game, blocks=3):
+    cell = game.player.cell
+    for _ in range(blocks):
+        game.level.put(cell, "stone")
+    game.player.stand_on(game.level, cell)
+    return cell
+
+
+def click_at(cell, height):
+    """Where the top of a block is in the picture."""
+    x, y = center_of(cell)
+    return x, y - height * 12
+
+
+def test_building_a_bridge_over_water(game):
+    stand_on_pillar(game)
+    x, y = game.player.cell
+    for i in range(1, 6):
+        cell = x + i, y
+        game.level.ground[cell] = "water"
+        spot = game.spot_for_placing(click_at(cell, 3))
+        assert spot == (cell, 2)
+        assert game.place(*spot)
+        assert not game.place(*spot), "there is a block already"
+        run(game, 1, direction=(1, 0), mouse=click_at(cell, 3))
+        game.player.stand_on(game.level, cell)
+        assert game.player.z == 3
+    assert game.inventory["planks"] == 15
+    run(game, 0.3)
+    assert game.player.z == 3 and not game.player.airborne
+
+
+def test_a_bridge_needs_a_block_next_to_it(game):
+    cell = stand_on_pillar(game)
+    assert not game.can_place((cell[0] + 2, cell[1]), 2)
+    assert not game.can_place((cell[0] + 1, cell[1] + 1), 2)
+    assert game.can_place((cell[0] + 1, cell[1]), 2)
+    game.selected = "torch"
+    assert not game.can_place((cell[0] + 1, cell[1]), 2)
+    game.selected = "planks"
+    # Without a pillar below the player, a click means the ground.
+    other = Game(7)
+    spot = other.player.cell[0] + 1, other.player.cell[1]
+    assert other.spot_for_placing(center_of(spot)) == (spot, None)
+
+
+@pytest.mark.parametrize("bottom, fits", [(1, False), (2, True)])
+def test_walking_under_a_bridge(game, bottom, fits):
+    cell = near(game, 1, 0)
+    game.level.put(cell, "planks", bottom)
+    x = game.player.x
+    run(game, 0.5, direction=(1, 0))
+    assert (game.player.x > x + 30) == fits and game.player.z == 0
+    if fits:
+        game.player.stand_on(game.level, cell)
+        game.player.z = game.player.ground = 0
+        highest = 0
+        for i in range(40):
+            game.update(STEP, Controls(jump=i == 0))
+            highest = max(highest, game.player.z)
+        assert 0 < highest <= bottom - 1.7 + 0.001, "the head bumps into it"
+
+
+def test_mining_a_bridge(game):
+    pillar = stand_on_pillar(game)
+    cell = pillar[0] + 1, pillar[1]
+    assert game.place(cell, 2)
+    game.selected = "torch"
+    assert game.place(cell, 3)
+    at = click_at(cell, 3)
+    assert game.spot_at(at)[0] == cell
+    game.mine(cell, 9.0, 2)
+    assert game.level.bridges[cell] == {2: "planks"}, "the torch on it goes first"
+    game.mine(cell, 9.0, 2)
+    assert cell not in game.level.bridges and game.inventory["planks"] == 20
+    # The ground below a bridge can still be dug and built on.
+    game.selected = "planks"
+    game.place(cell, 2)
+    game.mine(cell, 9.0)
+    assert game.level.dug[cell] == 1
+    for _ in range(5):
+        game.place(cell)
+    assert game.level.height(cell) == 2, "fills up to the bridge"
+
+
+def test_a_bridge_carries_over_a_hole(game):
+    pillar = stand_on_pillar(game, 1)
+    cell = pillar[0] + 1, pillar[1]
+    game.level.dug[cell] = 4
+    assert game.place(cell, 0)
+    run(game, 0.2, direction=(1, 0))
+    run(game, 0.5)
+    assert game.player.cell == cell and game.depth == 0 and not game.travelling
+    game.mine(cell, 9.0, 0)
+    run(game, 2)
+    assert game.depth == 1
+
+
+def test_clicks_go_to_the_block_in_front(game):
+    cell = near(game, 1, 1)
+    game.place(cell)
+    game.place(cell)
+    x, y = center_of(cell)
+    assert game.cell_under((x, y - 30)) == cell
+    assert game.cell_under((x, y - 34)) != cell
+    game.flat = True
+    assert game.cell_under((x, y - 30)) != cell
+
+
+def test_the_angle_does_not_follow_the_player_away_from_a_hole(game):
+    game.mine(near(game, 0, 1), 9.0)
+    run(game, 0.5)
+    assert game.flat
+    run(game, 1, direction=(0, -1))
+    assert not game.flat and game.flatness == 0
+
+
+def test_landing_in_an_old_hole(game):
+    cell = game.player.cell
+    game.world.level(1).objects.pop(cell, None)
+    game.world.level(1).dig(cell)
+    dig_through(game, cell)
+    run(game, 1)
+    assert game.depth == 1 and game.flat and game.portal()
+    game.travel()
+    run(game, 1)
+    assert game.depth == 0 and not game.flat and game.player.layer == 0
+
+
+def test_torches_do_not_float_over_holes(game):
+    hole = near(game, 1, 0)
+    dig_through(game, hole)
+    game.selected = "torch"
+    assert not game.place(hole)
+
+
 def test_cave_mouth_and_back(game):
     mouth = game.world.mouth
-    game.player.stand_on((mouth[0], mouth[1] + 1))
+    game.player.stand_on(game.level, (mouth[0], mouth[1] + 1))
     assert game.portal_label() == "enter the cave"
     assert not game.level.can_place((mouth[0], mouth[1] + 1)), "the way in cannot be blocked"
     game.travel()
@@ -297,6 +565,13 @@ def test_playing_with_mouse_and_keyboard(monkeypatch):
     for _ in range(60):  # Also lets the camera come to rest
         app.frame(STEP)
     assert game.player.x == x
+
+    key(pygame.KSCAN_SPACE)
+    assert game.player.airborne and game.player.z > 0
+    key(pygame.KSCAN_SPACE, pygame.KEYUP)
+    for _ in range(60):
+        app.frame(STEP)
+    assert not game.player.airborne
 
     key(pygame.KSCAN_7)
     assert game.selected == "torch"

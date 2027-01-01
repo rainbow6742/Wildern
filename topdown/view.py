@@ -1,23 +1,22 @@
 """Draws a level: at a tilt (2.5D), with things standing on the ground and hiding each other,
-or as a flat map, seen straight from above."""
+or the same from straight above, flat like a map."""
 import math
 import random
 
 import pygame
 
 from topdown import lights
-from topdown.catalog import OBJECTS, TILE, is_tree
+from topdown.catalog import BLOCK_HEIGHT, OBJECTS, TILE, is_block, is_tree
 from topdown.game import center_of
-from topdown.sprites import HOLE
+from topdown.map_data import MAX_HEIGHT, SIDES
 
 # The size of the picture, before it is enlarged to the size of the window.
 SIZE = (480, 270)
 LIGHT_RADIUS, GLOW_RADIUS = 72, 64
 # A faint glow, so that a cave is never completely black around the player.
 GLOW = (92, 92, 115)
-MAP_GROUND = {"grass": (106, 168, 76), "sand": (222, 201, 134), "water": (70, 142, 196),
-              "cave": (88, 82, 88), "dirt": (132, 92, 58), "stone": (104, 104, 112),
-              "hole": HOLE}
+YELLOW = (255, 219, 102)  # Around the place for a new piece of bridge
+WALL, RIM = (48, 34, 30), (150, 112, 76)
 
 
 class Camera:
@@ -42,6 +41,8 @@ class View:
         self.sprites = sprites
         self.canvas = pygame.Surface(SIZE).convert()
         self._map = pygame.Surface(SIZE).convert()
+        self._shade = pygame.Surface((TILE, TILE), pygame.SRCALPHA)  # Below a bridge
+        self._shade.fill((0, 0, 0, 70))
 
     def draw_game(self, game, camera):
         """The whole picture, except for the texts on top."""
@@ -50,7 +51,7 @@ class View:
         if game.flatness < 1:
             self._draw_tilted(self.canvas, level, camera, game.time, player)
         if game.flatness > 0:
-            self._draw_flat(self._map, level, camera, player)
+            self._draw_flat(self._map, level, camera, game.time, player)
             self._map.set_alpha(round(255 * game.flatness))
             self.canvas.blit(self._map, (0, 0))
         self._draw_bursts(game.bursts, camera)
@@ -72,55 +73,128 @@ class View:
             canvas.blit(sprites.ground(level, cell, time), at)
             if cell in level.decor:
                 canvas.blit(sprites.decor[level.decor[cell]], at)
-        waiting = player
-        row = None
-        # Row by row from the back; two more, because trees from below reach into view.
-        for cell in visible(level, camera, 2):
-            if cell[1] != row:
-                row = cell[1]
-                if waiting and waiting.y < (row + 0.5) * TILE:
-                    self._draw_player(canvas, waiting, left, top)
-                    waiting = None
-            name = objects.get(cell)
-            if not name:
+            _draw_walls(canvas, level, cell, *at)
+            if cell in level.bridges and level.height(cell) not in level.bridges[cell]:
+                canvas.blit(self._shade, at)
+        # From the back to the front; also some rows more, because high things from below reach
+        # into view. Everything gets the height on the map that decides about that.
+        drawings = []
+        if player:
+            front = max([player.y] + [(row + 0.5) * TILE + 0.1 for row in range(
+                player.cell[1], player.cell[1] + 2) if _is_above(level, row, player)])
+            drawings.append((front, self._draw_player, (canvas, player, left, top)))
+        for cell in visible(level, camera, MAX_HEIGHT + 1):
+            middle = (cell[1] + 0.5) * TILE
+            if cell in objects:
+                drawings.append((middle, self._draw_things,
+                                 (canvas, level, cell, time, player, left, top)))
+            for bottom in sorted(level.bridges.get(cell, ())):
+                depth = middle + 0.01 * (bottom + 1)
+                if player and cell[1] == player.cell[1] and bottom >= player.z + 1:
+                    depth = max(depth, front + 0.01 * (bottom + 1))  # Over their head
+                drawings.append((depth, self._draw_bridge,
+                                 (canvas, level, cell, bottom, time, player, left, top)))
+        drawings.sort(key=lambda drawing: drawing[0])
+        for _, draw, values in drawings:
+            draw(*values)
+
+    def _draw_bridge(self, canvas, level, cell, bottom, time, player, left, top):
+        name = level.bridges[cell][bottom]
+        frames = self.sprites.objects[name]
+        picture = frames[int(time * 8) % len(frames)]
+        x = cell[0] * TILE - left
+        y = (cell[1] + 1) * TILE - picture.get_height() - bottom * BLOCK_HEIGHT - top
+        if player and bottom >= player.z + 1:
+            feet = round(player.y - max(0, player.z) * BLOCK_HEIGHT) - top
+            if (cell[1] >= player.cell[1] and abs(x + TILE / 2 + left - player.x) < 15
+                    and y < feet and y + picture.get_height() > feet - 24):
+                picture = self.sprites.faded[name]
+        canvas.blit(picture, (x, y))
+
+    def _draw_things(self, canvas, level, cell, time, player, left, top):
+        """What stands on a cell, one on top of the other."""
+        things, sprites = level.things(cell), self.sprites
+        faded = player and _hides(level, cell, player)
+        height = -level.dug.get(cell, 0)
+        for name in things:
+            x, y = cell[0] * TILE - left, cell[1] * TILE - top
+            if height < 0 and is_block(name):
+                # Down in a hole, where only the top can be seen.
+                canvas.blit(sprites.block_top(name, -height - 1), (x, y))
+                height += 1
                 continue
             frames = sprites.objects[name]
-            picture = frames[int(time * 8) % len(frames)]
-            if player and is_tree(name) and _hides(cell, player):
-                picture = sprites.faded[name]
-            width, height = picture.get_size()
-            canvas.blit(picture, (cell[0] * TILE + (TILE - width) // 2 - left,
-                                  (cell[1] + 1) * TILE - height - top))
-        if waiting:
-            self._draw_player(canvas, waiting, left, top)
+            picture = sprites.faded[name] if faded else frames[int(time * 8) % len(frames)]
+            canvas.blit(picture, (x + (TILE - picture.get_width()) // 2,
+                                  y + TILE - picture.get_height() - max(0, height) * BLOCK_HEIGHT))
+            height += is_block(name)
 
     def _draw_player(self, canvas, player, left, top):
+        x, y = round(player.x) - left, round(player.y) - top
+        if player.airborne:
+            _draw_shadow(canvas, x, y - round(max(0, player.ground) * BLOCK_HEIGHT))
         canvas.blit(self.sprites.player(player),
-                    (round(player.x) - 16 - left, round(player.y) - 28 - top))
+                    (x - 16, y - 28 - round(max(0, player.z) * BLOCK_HEIGHT)))
 
-    def _draw_flat(self, canvas, level, camera, player):
+    def _draw_flat(self, canvas, level, camera, time, player):
+        sprites = self.sprites
         left, top = camera.corner
         for cell in visible(level, camera):
-            x, y = cell[0] * TILE - left, cell[1] * TILE - top
-            surface, dug = level.surface(cell), level.dug.get(cell, 0)
-            # Like the lines on a map: the deeper, the darker and the smaller the square.
-            color = MAP_GROUND[surface]
-            pygame.draw.rect(canvas, _shade(color, -12), (x, y, TILE, TILE))
-            pygame.draw.rect(canvas, color, (x, y, TILE - 1, TILE - 1))
-            if dug and surface != "hole":
-                for step in range(1, dug + 1):
-                    pygame.draw.rect(canvas, _shade(color, -14 * step),
-                                     (x + step, y + step, TILE - 1 - step * 2, TILE - 1 - step * 2))
-            name = level.objects.get(cell)
-            if name:
-                _draw_symbol(canvas, name, x, y)
-        # An arrow, as on a navigation map.
-        x, y = round(player.x) - left, round(player.y) - 2 - top
-        fx, fy = player.facing
-        points = [(x + fx * a - fy * b, y + fy * a + fx * b)
-                  for a, b in ((7, 0), (-5, 5), (-2, 0), (-5, -5))]
-        pygame.draw.polygon(canvas, (70, 145, 220), points)
-        pygame.draw.lines(canvas, (255, 255, 255), True, points)
+            at = cell[0] * TILE - left, cell[1] * TILE - top
+            canvas.blit(sprites.ground(level, cell, time, True), at)
+            if cell in level.decor:
+                canvas.blit(sprites.decor[level.decor[cell]], at)
+            _draw_walls(canvas, level, cell, *at)
+        # Of a stack only the top can be seen, and what stands on it.
+        things = [(cell, name) for cell in visible(level, camera, 2)
+                  for name in level.things(cell)[-2:]]
+        # Trees are higher than the player, everything else can be walked past or over.
+        for crowns in (False, True):
+            for cell, name in things:
+                if is_tree(name) != crowns:
+                    continue
+                x, y = center_of(cell)
+                height = level.height(cell)
+                if is_block(name) and height <= 0:
+                    canvas.blit(sprites.block_top(name, -height),
+                                (cell[0] * TILE - left, cell[1] * TILE - top))
+                    _draw_walls(canvas, level, cell, cell[0] * TILE - left, cell[1] * TILE - top)
+                    continue
+                frames = sprites.tops[name]
+                picture = frames[int(time * 8) % len(frames)]
+                if crowns and math.dist((x, y), (player.x, player.y)) < 20:
+                    picture = sprites.faded_tops[name]
+                width, height = picture.get_size()
+                if name == "cave_mouth":
+                    y -= (height - TILE) // 2  # The way in is at the bottom of the mound
+                canvas.blit(picture, (int(x) - width // 2 - left, int(y) - height // 2 - top))
+                if is_block(name):
+                    _draw_steps(canvas, level.height(cell), cell, left, top)
+            if not crowns:
+                self._draw_bridges_flat(canvas, level, camera, time, player, False)
+                x, y = round(player.x) - left, round(player.y) - 2 - top
+                picture = sprites.player(player, True)
+                if player.airborne:
+                    # Closer to the eye, so bigger.
+                    _draw_shadow(canvas, x + 2, y + 3)
+                    size = 1 + max(0, player.z - player.ground) / 8
+                    picture = pygame.transform.scale_by(picture, size)
+                canvas.blit(picture, picture.get_rect(center=(x, y)))
+                self._draw_bridges_flat(canvas, level, camera, time, player, True)
+
+    def _draw_bridges_flat(self, canvas, level, camera, time, player, over_player):
+        left, top = camera.corner
+        for cell in visible(level, camera):
+            for bottom, name in sorted(level.bridges.get(cell, {}).items()):
+                if (bottom >= player.z + 1) != over_player:
+                    continue
+                frames = self.sprites.tops[name]
+                picture = frames[int(time * 8) % len(frames)]
+                if over_player and math.dist(center_of(cell), (player.x, player.y)) < 18:
+                    picture = self.sprites.faded[name].subsurface(0, 0, TILE, TILE)
+                canvas.blit(picture, (cell[0] * TILE - left, cell[1] * TILE - top))
+                if is_block(name):
+                    _draw_steps(canvas, bottom + 1, cell, left, top)
 
     def _draw_bursts(self, bursts, camera):
         left, top = camera.corner
@@ -137,9 +211,14 @@ class View:
         """The frame around the cell under the mouse, with the progress below it."""
         if game.target is None:
             return
-        x = game.target[0] * TILE - camera.corner[0]
-        y = game.target[1] * TILE - camera.corner[1]
-        color = (255, 255, 255) if game.in_reach(game.target) else (214, 84, 72)
+        cell, bridge = game.target
+        x = cell[0] * TILE - camera.corner[0]
+        y = cell[1] * TILE - camera.corner[1]
+        height = game.level.height(cell) if bridge is None else bridge + 1
+        if not game.flat and 0 < height < math.inf:
+            y -= height * BLOCK_HEIGHT  # Around the top of the block
+        color = (214, 84, 72) if not game.in_reach(cell) else (
+            YELLOW if game.target_is_new else (255, 255, 255))
         pygame.draw.rect(self.canvas, color, (x, y, TILE, TILE), 1)
         progress = min(1.0, game.progress())
         if progress:
@@ -150,12 +229,17 @@ class View:
         left, top = camera.corner
         shining = []
         for cell in visible(level, camera, 5):
-            row = OBJECTS.get(level.objects.get(cell), {})
-            if "light" in row:
-                x, y = center_of(cell)
-                shining.append((int(x) - left, int(y) - 6 - top, LIGHT_RADIUS, row["light"]))
+            x, y = center_of(cell)
+            things = {level.height(cell): level.top(cell), **level.bridges.get(cell, {})}
+            for height, name in things.items():
+                row = OBJECTS.get(name, {})
+                if "light" in row:
+                    lift = max(0, height) * BLOCK_HEIGHT
+                    shining.append((int(x) - left, int(y) - 6 - lift - top,
+                                    LIGHT_RADIUS, row["light"]))
         if player:
-            shining.append((round(player.x) - left, round(player.y) - 8 - top,
+            lift = round(max(0, player.z) * BLOCK_HEIGHT)
+            shining.append((round(player.x) - left, round(player.y) - 8 - lift - top,
                             GLOW_RADIUS, GLOW))
         lights.shine(self.canvas, tint, shining)
 
@@ -170,33 +254,52 @@ def visible(level, camera, margin=0):
             yield x, y
 
 
-def _hides(cell, player):
-    """Whether a tree on the cell would hide the player."""
+def _draw_walls(canvas, level, cell, x, y):
+    """The sides of a hole, along the edges where the ground next to it is higher."""
+    if cell not in level.dug or level.height(cell) >= 0:
+        return
+    for dx, dy in SIDES:
+        side = (cell[0] + dx, cell[1] + dy)
+        higher = min(0, level.height(side)) - level.height(cell)
+        if higher <= 0:
+            continue
+        # A light rim on top, and the wall below it: the higher, the wider.
+        for start, width, color in ((1, higher + 1, WALL), (0, 1, RIM)):
+            if dx:
+                left = x + start if dx < 0 else x + TILE - start - width
+                canvas.fill(color, (left, y, width, TILE))
+            else:
+                top = y + start if dy < 0 else y + TILE - start - width
+                canvas.fill(color, (x, top, TILE, width))
+
+
+def _draw_shadow(canvas, x, y):
+    shadow = pygame.Surface((14, 8), pygame.SRCALPHA)
+    pygame.draw.ellipse(shadow, (0, 0, 0, 90), shadow.get_rect())
+    canvas.blit(shadow, (x - 7, y - 5))
+
+
+def _draw_steps(canvas, blocks, cell, left, top):
+    """A frame for each block under the top one; from above, all stacks look alike otherwise."""
+    for step in range(1, blocks):
+        pygame.draw.rect(canvas, (245, 236, 210), (
+            cell[0] * TILE - left + step, cell[1] * TILE - top + step,
+            TILE - step * 2, TILE - step * 2), 1)
+
+
+def _is_above(level, row, player):
+    """Whether the player is higher than the blocks in a row that they stand on or next to, so
+    that those cannot hide them."""
+    column, own_row = player.cell
+    return player.z > 0 and row <= own_row + 1 and any(
+        0 < level.floor((x, row), player.z) <= player.z for x in range(column - 1, column + 2))
+
+
+def _hides(level, cell, player):
+    """Whether a tree or a stack of blocks on the cell would hide the player."""
     x, y = center_of(cell)
-    return 0 < y - player.y < 40 and abs(x - player.x) < 18
-
-
-def _draw_symbol(canvas, name, x, y):
-    row, middle = OBJECTS[name], (x + TILE // 2, y + TILE // 2)
-    color = row["color"]
-    if is_tree(name):
-        pygame.draw.circle(canvas, _shade(color, -40), middle, 7)
-        pygame.draw.circle(canvas, color, middle, 6)
-    elif "light" in row:
-        pygame.draw.circle(canvas, _shade(color, -90), middle, 4)
-        pygame.draw.circle(canvas, color, middle, 3)
-    elif name == "ladder":
-        for step in (3, 7, 11):
-            canvas.fill(color, (x + 4, y + step, 8, 2))
-        for side in (3, 11):
-            canvas.fill(color, (x + side, y + 1, 2, 14))
-    elif "leads" in row:
-        pygame.draw.rect(canvas, (126, 130, 137), (x - TILE, y, TILE * 3, TILE))
-        pygame.draw.rect(canvas, color, (x + 1, y + 1, TILE - 2, TILE - 1))
-    else:
-        pygame.draw.rect(canvas, _shade(color, -36), (x, y, TILE, TILE))
-        pygame.draw.rect(canvas, color, (x + 1, y + 1, TILE - 2, TILE - 2))
-
-
-def _shade(color, amount):
-    return tuple(max(0, min(255, c + amount)) for c in color)
+    if is_tree(level.objects[cell]):
+        return 0 < y - player.y < 40 and abs(x - player.x) < 18
+    height = level.height(cell)
+    return (1 < height < math.inf and height > player.z
+            and 0 < y - player.y < height * BLOCK_HEIGHT + 12 and abs(x - player.x) < 15)
