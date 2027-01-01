@@ -4,7 +4,9 @@ config_version=5
 
 config/name="Wildern"
 config/icon="res://icon.png"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/title.tscn"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0, 0, 0, 1)
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]

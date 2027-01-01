@@ -97,7 +97,9 @@ Mobs hit about once a second while touching the player. The larom waits for lava
 
 ## 7. Menus and settings
 
-- [ ] Main menu and pause menu (Escape), which really pauses the game
+- [x] Title screen over a drifting island: Play, Fullscreen, Quit
+- [ ] Title screen buttons for creating and loading worlds and for settings, once those exist
+- [ ] Pause menu (Escape), which really pauses the game, with a way back to the title screen
 - [ ] Create a world: name, seed, Peaceful/Normal/Hard, hunger, Keep Inventory
 - [ ] Peaceful has no hostile mobs; difficulty also sets hunger speed and number of slimes
 - [ ] List of worlds: play, edit, delete after asking

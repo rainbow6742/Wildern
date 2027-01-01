@@ -13,8 +13,10 @@ version, not .NET) and press F5.
 | `scripts/map_generator.gd` | Makes the island and the cave from a seed |
 | `scripts/world_map.gd`, `tiles.gd` | Show a map with tile layers |
 | `scripts/player.gd` | Movement and animation |
+| `scripts/title.gd`, `title_logo.gd` | Title screen, which the game starts with |
 | `scripts/main.gd` | Mining, placing, travelling between maps, time |
 | `scripts/hud.gd`, `lights.gd`, `target_marker.gd` | Hotbar and texts; light and daylight; mouse frame |
+| `scripts/fullscreen.gd` | F4, for the title screen and the game |
 | `tests/run_tests.gd` | The tests |
 | `tools/` | Scripts for development, not part of the game |
 | `export_presets.cfg` | How `Wildern.exe` is built |

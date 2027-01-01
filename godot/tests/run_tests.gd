@@ -20,6 +20,7 @@ func _run() -> void:
 		_test_catalog()
 		_test_maps()
 	if only.is_empty() or "play" in only:
+		await _test_title()
 		await _test_play()
 	print("%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures or not _checks else 0)
@@ -85,6 +86,23 @@ func _walk(action: String, frames := 30) -> Vector2:
 	Input.action_release(action)
 	await _frames(2)
 	return _main.player.position - start
+
+
+func _test_title() -> void:
+	var title: Title = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	root.add_child(title)
+	await _frames(3)
+	_check(title.play_button.has_focus(), "Enter starts the game from the title screen")
+	var before := title.camera.position
+	await _frames(30)
+	_check(title.camera.position != before, "the island drifts by behind the title")
+	title.play_button.pressed.emit()
+	await _frames(3)
+	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/main.tscn",
+			"Play opens the game")
+	title.queue_free()
+	unload_current_scene()
+	await _frames(2)
 
 
 func _test_play() -> void:
