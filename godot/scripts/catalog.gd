@@ -50,5 +50,7 @@ const ITEMS := {
 const STARTER_ITEMS := {"planks": 20, "torch": 10}
 
 
+## Trees are taller than the rest: they can be clicked on their leaves, and fade when they
+## hide the player. Also takes "", for an empty cell.
 static func is_tree(object: String) -> bool:
 	return object.begins_with("tree")

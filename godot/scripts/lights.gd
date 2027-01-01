@@ -7,20 +7,14 @@ const CAVE_COLOR := Color(0.2, 0.2, 0.3)
 
 const _TEXTURE_SIZE := 128
 
+static var _texture: GradientTexture2D
+
 
 static func make(color: Color, radius: float) -> PointLight2D:
-	var fade := Gradient.new()
-	fade.set_color(0, Color.WHITE)
-	fade.set_color(1, Color.BLACK)
-	var texture := GradientTexture2D.new()
-	texture.gradient = fade
-	texture.width = _TEXTURE_SIZE
-	texture.height = _TEXTURE_SIZE
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.0, 0.5)
+	if not _texture:
+		_texture = _make_texture()
 	var light := PointLight2D.new()
-	light.texture = texture
+	light.texture = _texture
 	light.texture_scale = radius * 2.0 / _TEXTURE_SIZE
 	light.color = color
 	return light
@@ -44,3 +38,17 @@ static func sky_color(time: float) -> Color:
 			var start: float = stops[i - 1][0]
 			return stops[i - 1][1].lerp(stops[i][1], (t - start) / (stops[i][0] - start))
 	return dusk
+
+
+static func _make_texture() -> GradientTexture2D:
+	var fade := Gradient.new()
+	fade.set_color(0, Color.WHITE)
+	fade.set_color(1, Color.BLACK)
+	var texture := GradientTexture2D.new()
+	texture.gradient = fade
+	texture.width = _TEXTURE_SIZE
+	texture.height = _TEXTURE_SIZE
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	return texture

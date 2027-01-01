@@ -56,7 +56,8 @@ func _draw() -> void:
 				Color(1, 1, 1, minf(1.0, _message_left * 2.0)), TEXT_SIZE,
 				HORIZONTAL_ALIGNMENT_CENTER)
 	_text(Vector2(size.x - 6, 12), clock, Color.WHITE, TEXT_SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(6, 12), "WASD move   Left: mine   Right: place   1-7: item   F4: fullscreen",
+	_text(Vector2(6, 12),
+			"WASD move   Left: mine   Right: place   1-%d: item   F4: fullscreen" % names.size(),
 			Color(1, 1, 1, 0.7), 7)
 
 

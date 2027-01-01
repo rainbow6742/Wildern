@@ -1,11 +1,11 @@
 # Wildern, top-down remake (prototype)
 
 A Godot 4.8 remake of Wildern seen from above at a tilt, in the style of Stardew Valley.
-The Python game in the folder above is separate and still works.
+The original Python game, in `wildern/`, is separate and still works.
 
 ## Run it
 
-From the folder above, with Godot 4.8 in `~/tools/godot-4.8`:
+From the repository folder, with Godot 4.8 in `~/tools/godot-4.8`:
 
 ```bash
 make run    # play

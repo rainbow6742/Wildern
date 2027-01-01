@@ -69,10 +69,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if index >= 0 and index < Catalog.ITEMS.size():
 			selected = Catalog.ITEMS.keys()[index]
 	elif event is InputEventMouseButton and event.pressed:
-		var step := (int(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
-				- int(event.button_index == MOUSE_BUTTON_WHEEL_UP))
-		var names := Catalog.ITEMS.keys()
-		selected = names[posmod(names.find(selected) + step, names.size())]
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_select_next(1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_select_next(-1)
 
 
 func show_map(map_name: String, cell: Vector2i) -> void:
@@ -157,6 +157,11 @@ func stop_mining() -> void:
 	_mining_cell = Vector2i.MAX
 	_mining_time = 0.0
 	player.using = false
+
+
+func _select_next(step: int) -> void:
+	var names := Catalog.ITEMS.keys()
+	selected = names[posmod(names.find(selected) + step, names.size())]
 
 
 func _update_mining(delta: float) -> void:

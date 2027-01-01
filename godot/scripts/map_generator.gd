@@ -73,7 +73,7 @@ static func reachable(map: MapData) -> Dictionary:
 	while next < queue.size():
 		var cell := queue[next]
 		next += 1
-		for side in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+		for side in MapData.SIDES:
 			if not seen.has(cell + side) and map.is_passable(cell + side):
 				seen[cell + side] = true
 				queue.append(cell + side)

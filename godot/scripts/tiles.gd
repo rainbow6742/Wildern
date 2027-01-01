@@ -33,31 +33,29 @@ static func ground_set() -> TileSet:
 ## One source per object; source ids are the positions in Catalog.OBJECTS.
 static func object_set() -> TileSet:
 	var tiles := _empty_set()
-	var id := 0
-	for object: Dictionary in Catalog.OBJECTS.values():
+	for object_name: String in Catalog.OBJECTS:
+		var object: Dictionary = Catalog.OBJECTS[object_name]
 		var region: Rect2i = object.region
 		var source := TileSetAtlasSource.new()
 		source.texture = sheet(object.sheet)
 		source.margins = region.position
 		source.texture_region_size = region.size
-		tiles.add_source(source, id)
+		tiles.add_source(source, object_id(object_name))
 		source.create_tile(Vector2i.ZERO)
 		if object.has("frames"):
 			source.set_tile_animation_frames_count(Vector2i.ZERO, object.frames)
 			source.set_tile_animation_speed(Vector2i.ZERO, 8.0)
-		var tile := source.get_tile_data(Vector2i.ZERO, 0)
-		# Tall pictures are centred on the cell by default; this stands them on it instead.
-		tile.texture_origin = Vector2i(0, (region.size.y - Catalog.TILE) / 2)
-		if object.has("body"):
-			_make_solid(tile, object.body)
-		if object.sheet == "trees":
+		_set_up_object(source.get_tile_data(Vector2i.ZERO, 0), object)
+		if Catalog.is_tree(object_name):
 			source.create_alternative_tile(Vector2i.ZERO, FADED)
 			var faded := source.get_tile_data(Vector2i.ZERO, FADED)
-			faded.texture_origin = tile.texture_origin
+			_set_up_object(faded, object)
 			faded.modulate.a = 0.4
-			_make_solid(faded, object.body)
-		id += 1
 	return tiles
+
+
+static func ground_id(sheet_name: String) -> int:
+	return GROUND_SHEETS.find(sheet_name)
 
 
 static func object_id(object: String) -> int:
@@ -69,6 +67,13 @@ static func _empty_set() -> TileSet:
 	tiles.tile_size = Vector2i.ONE * Catalog.TILE
 	tiles.add_physics_layer()
 	return tiles
+
+
+static func _set_up_object(tile: TileData, object: Dictionary) -> void:
+	# Tall pictures are centred on the cell by default; this stands them on it instead.
+	tile.texture_origin = Vector2i(0, (object.region.size.y - Catalog.TILE) / 2)
+	if object.has("body"):
+		_make_solid(tile, object.body)
 
 
 static func _make_solid(tile: TileData, size: Vector2) -> void:

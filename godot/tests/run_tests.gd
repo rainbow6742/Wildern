@@ -17,6 +17,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	if only.is_empty() or "maps" in only:
+		_test_catalog()
 		_test_maps()
 	if only.is_empty() or "play" in only:
 		await _test_play()
@@ -29,6 +30,22 @@ func _check(ok: bool, what: String) -> void:
 	if not ok:
 		_failures += 1
 		printerr("FAIL: ", what)
+
+
+## Catches typing mistakes in the tables, which would otherwise only show while playing.
+func _test_catalog() -> void:
+	for object: String in Catalog.OBJECTS:
+		var row: Dictionary = Catalog.OBJECTS[object]
+		var sheet := Tiles.sheet(row.sheet)
+		var width: int = row.region.position.x + row.region.size.x * row.get("frames", 1)
+		_check(sheet.get_width() >= width and sheet.get_height() >= row.region.end.y,
+				object + " lies inside its sheet")
+		if row.has("seconds"):
+			_check(Catalog.ITEMS.has(row.drop) and row.amount > 0, object + " drops an item")
+	for item: String in Catalog.ITEMS:
+		var row: Dictionary = Catalog.ITEMS[item]
+		_check(not row.has("places") or Catalog.OBJECTS.has(row.places), item + " can be placed")
+	_check(Tiles.sheet("items").get_width() == Catalog.ITEMS.size() * 16, "every item has an icon")
 
 
 func _test_maps() -> void:
@@ -135,6 +152,12 @@ func _test_play() -> void:
 		Input.parse_input_event(seven)
 		await _frames(2)
 		_check(_main.selected == "torch", "7 selects the torch")
+		_click(at, MOUSE_BUTTON_WHEEL_DOWN, true)
+		await _frames(2)
+		_check(_main.selected == "wood", "the wheel goes round to the first item")
+		_click(at, MOUSE_BUTTON_WHEEL_UP, true)
+		await _frames(2)
+		_check(_main.selected == "torch", "the wheel goes back")
 		_click(at, MOUSE_BUTTON_RIGHT, true)
 		await _frames(2)
 		_click(at, MOUSE_BUTTON_RIGHT, false)

@@ -2,6 +2,10 @@ class_name WorldMap
 extends Node2D
 ## Shows one MapData and keeps the picture in step when the map changes.
 
+## Ground without shore tiles: first column in ground.png and number of columns.
+const PLAIN_GROUND := {"grass": Vector2i(0, 4), "cave": Vector2i(4, 3)}
+const LIGHT_RADIUS := 72.0
+
 var data: MapData
 ## Holds everything that overlaps by depth; the player goes in here too.
 var sorted := Node2D.new()
@@ -28,7 +32,7 @@ func _init(map_data: MapData) -> void:
 	for cell: Vector2i in data.ground:
 		_draw_ground(cell)
 	for cell: Vector2i in data.decor:
-		_decor.set_cell(cell, Tiles.GROUND_SHEETS.find("decor"), Vector2i(data.decor[cell], 0))
+		_decor.set_cell(cell, Tiles.ground_id("decor"), Vector2i(data.decor[cell], 0))
 	for cell: Vector2i in data.objects:
 		_draw_object(cell)
 
@@ -98,22 +102,20 @@ func fade_trees_over(at: Vector2) -> void:
 
 func _draw_ground(cell: Vector2i) -> void:
 	var ground: String = data.ground[cell]
-	match ground:
-		"grass", "cave":
-			# Mostly the plain tile, so the detailed ones stand out.
-			var roll := absi(hash(cell)) % 10
-			var column := (maxi(0, roll - 6) if ground == "grass" else 4 + maxi(0, roll - 7))
-			_ground.set_cell(cell, 0, Vector2i(column, 0))
-		_:
-			_ground.set_cell(cell, Tiles.GROUND_SHEETS.find(ground),
-					Vector2i(data.edge_mask(cell), 0))
+	if not PLAIN_GROUND.has(ground):
+		_ground.set_cell(cell, Tiles.ground_id(ground), Vector2i(data.edge_mask(cell), 0))
+		return
+	# Mostly the first column, which is plain, so the detailed ones stand out.
+	var columns: Vector2i = PLAIN_GROUND[ground]
+	var detail := maxi(0, absi(hash(cell)) % 10 - (10 - columns.y))
+	_ground.set_cell(cell, Tiles.ground_id("ground"), Vector2i(columns.x + detail, 0))
 
 
 func _draw_object(cell: Vector2i) -> void:
 	var object: String = data.objects[cell]
 	_objects.set_cell(cell, Tiles.object_id(object), Vector2i.ZERO)
 	if Catalog.OBJECTS[object].has("light"):
-		var light := Lights.make(Catalog.OBJECTS[object].light, 72.0)
+		var light := Lights.make(Catalog.OBJECTS[object].light, LIGHT_RADIUS)
 		light.position = center_of(cell) + Vector2(0, -6)
 		_lights[cell] = light
 		add_child(light)
