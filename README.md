@@ -17,9 +17,9 @@ it again to update.
 | Key | Action |
 | --- | --- |
 | WASD or arrows | Move |
-| Left mouse (hold) | Chop or mine |
+| Left mouse (hold) | Chop, mine, or dig up the ground |
 | Right mouse | Place the selected item |
-| 1-7 or mouse wheel | Select an item |
+| 1-9 or mouse wheel | Select an item |
 | E | Enter or leave the cave |
 | F4 | Fullscreen |
 

@@ -43,6 +43,10 @@ func _test_catalog() -> void:
 				object + " lies inside its sheet")
 		if row.has("seconds"):
 			_check(Catalog.ITEMS.has(row.drop) and row.amount > 0, object + " drops an item")
+	for ground: String in Catalog.DIGGABLE:
+		var row: Dictionary = Catalog.DIGGABLE[ground]
+		_check(Catalog.ITEMS.has(row.drop) and row.amount > 0, ground + " drops an item")
+		_check(WorldMap.PLAIN_GROUND.has(row.becomes), ground + " can be drawn when dug up")
 	for item: String in Catalog.ITEMS:
 		var row: Dictionary = Catalog.ITEMS[item]
 		_check(not row.has("places") or Catalog.OBJECTS.has(row.places), item + " can be placed")
@@ -170,9 +174,11 @@ func _test_play() -> void:
 		Input.parse_input_event(seven)
 		await _frames(2)
 		_check(_main.selected == "torch", "7 selects the torch")
+		_main.selected = Catalog.ITEMS.keys().back()
 		_click(at, MOUSE_BUTTON_WHEEL_DOWN, true)
 		await _frames(2)
 		_check(_main.selected == "wood", "the wheel goes round to the first item")
+		_main.selected = "dirt"
 		_click(at, MOUSE_BUTTON_WHEEL_UP, true)
 		await _frames(2)
 		_check(_main.selected == "torch", "the wheel goes back")
@@ -186,7 +192,46 @@ func _test_play() -> void:
 		await _frames(2)
 		_check(not _main.map.data.objects.has(cell), "holding left click mines")
 		_check(not player.using, "letting go stops the tool")
+		_check(_main.map.data.ground[cell] == "grass", "mining on does not dig up the ground")
+		_click(at, MOUSE_BUTTON_LEFT, true)
+		await _frames(40)
+		_click(at, MOUSE_BUTTON_LEFT, false)
+		await _frames(2)
+		_check(_main.map.data.ground[cell] == "dirt", "a new click digs up the ground")
 		_main.selected = "planks"
+
+	# Digging up ground works once per cell, and not in water or below things.
+	player.position = home
+	var data: MapData = _main.map.data
+	var spot := spawn + Vector2i(1, 1)
+	data.ground[spot] = "grass"
+	data.decor[spot] = 0
+	_main.inventory.dirt = 0
+	_main.mine(spot, 0.2)
+	_check(data.ground[spot] == "grass", "digging takes time")
+	_main.mine(spot, 0.2)
+	_check(data.ground[spot] == "dirt" and _main.inventory.dirt == 1, "grass gives dirt")
+	_check(not data.decor.has(spot), "digging removes flowers")
+	_main.mine(spot, 9.0)
+	_check(_main.inventory.dirt == 1, "ground can be dug up only once")
+	data.ground[spot] = "grass"
+	_main.mine(spot, 0.3)
+	_main.selected = "dirt"
+	_check(_main.place(spot), "places dirt")
+	_main.mine(spot, 0.1)
+	_check(data.objects.has(spot), "a block placed while digging starts from zero")
+	data.ground[spot] = "dirt"
+	_main.mine(spot, 9.0)
+	_check(_main.inventory.dirt == 1 and not data.objects.has(spot), "dirt can be mined again")
+	data.ground[spot] = "sand"
+	_main.mine(spot, 9.0)
+	_check(_main.inventory.sand == 1, "sand gives sand")
+	data.ground[spot] = "water"
+	_check(not data.can_dig(spot), "water cannot be dug up")
+	data.ground[spot] = "dirt"
+	_main.mine(spawn + Vector2i(9, 0), 9.0)
+	_check(data.ground[spawn + Vector2i(9, 0)] != "dirt", "cannot dig far away")
+	_main.selected = "planks"
 
 	# Trees give wood, and can be clicked on their leaves.
 	var tree := spawn + Vector2i(0, 2)
@@ -216,6 +261,9 @@ func _test_play() -> void:
 	_check(_main.tint.color == Lights.CAVE_COLOR, "the cave is dark")
 	_main.selected = "torch"
 	_check(_main.place(_main.map.data.portal + Vector2i(2, 1)), "places a torch")
+	var stones: int = _main.inventory.stone
+	_main.mine(_main.map.data.portal + Vector2i(1, 1), 9.0)
+	_check(_main.inventory.stone == stones + 1, "the cave floor gives stone")
 	await _main.travel()
 	_check(_main.map == _main.maps.island, "comes back out")
 	_check(_main.map.data.objects.get(cell) == "planks", "the island is as it was left")
