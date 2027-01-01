@@ -1,30 +1,8 @@
-# Wildern, top-down remake (prototype)
+# Inside the game
 
-A Godot 4.8 remake of Wildern seen from above at a tilt, in the style of Stardew Valley.
-The original Python game, in `wildern/`, is separate and still works.
-
-## Run it
-
-From the repository folder, with Godot 4.8 in `~/tools/godot-4.8`:
-
-```bash
-make run    # play
-make edit   # open the editor
-```
-
-For Godot somewhere else, add `GODOT=/path/to/godot`. Without make, open `project.godot`
-in Godot 4.8 (the standard version, not .NET) and press F5.
-
-| Key | Action |
-| --- | --- |
-| WASD or arrows | Move |
-| Left mouse (hold) | Chop or mine |
-| Right mouse | Place the selected item |
-| 1-7 or mouse wheel | Select an item |
-| E | Enter or leave the cave |
-| F4 | Fullscreen |
-
-Crafting, saving, health and mobs are not in yet. You start with planks and torches.
+The Godot 4.8 project. How to play, run, test and build it is in the
+[main README](../README.md). Without make, open `project.godot` in Godot 4.8 (the standard
+version, not .NET) and press F5.
 
 ## Code layout
 
@@ -37,6 +15,9 @@ Crafting, saving, health and mobs are not in yet. You start with planks and torc
 | `scripts/player.gd` | Movement and animation |
 | `scripts/main.gd` | Mining, placing, travelling between maps, time |
 | `scripts/hud.gd`, `lights.gd`, `target_marker.gd` | Hotbar and texts; light and daylight; mouse frame |
+| `tests/run_tests.gd` | The tests |
+| `tools/` | Scripts for development, not part of the game |
+| `export_presets.cfg` | How `Wildern.exe` is built |
 
 To play the same world every time, set `World Seed` on the `Main` node.
 
@@ -46,9 +27,3 @@ The PNGs in `assets/` are placeholders drawn by `tools/make_placeholder_art.py`.
 your own, save over a PNG with the same size and layout (the layouts are described in that
 script), and do not run the script again. `player.png` has 32x32 frames: rows are down, up
 and right; columns are idle x2, walk x4 and tool swing x3. Left is right, mirrored.
-
-## Tests
-
-```bash
-make -j test
-```

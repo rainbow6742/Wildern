@@ -6,32 +6,55 @@ permissions:
   contents: read
 
 jobs:
-  windows-exe:
-    runs-on: windows-latest
+  build:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      # The build templates are a download of over 1 GB, so they are kept between runs
+      - uses: actions/cache@v6
         with:
-          python-version: "3.12"
-          cache: pip
+          path: |
+            ~/tools
+            ~/.local/share/godot/export_templates
+          key: godot-${{ hashFiles('godot/tools/get_godot.py') }}
 
-      - name: Install dependencies
-        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Download Godot
+        run: make setup
+
+      - name: Run the tests
+        run: make -j test
 
       - name: Build Wildern.exe
-        run: python build.py
+        run: make build
 
       - uses: actions/upload-artifact@v7
         with:
           name: Wildern-${{ github.sha }}
-          path: Wildern.exe
+          path: dist/Wildern.exe
           if-no-files-found: error
+
+  try-on-windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Wildern-${{ github.sha }}
+
+      - name: Start the game and let it run for 300 frames
+        run: |
+          $game = Start-Process .\Wildern.exe -PassThru -Wait -ArgumentList `
+            "--headless", "--quit-after", "300", "--log-file", "$PWD\run.log"
+          Get-Content run.log
+          if ($game.ExitCode -ne 0) { throw "Wildern.exe ended with $($game.ExitCode)" }
+          if (Select-String -Path run.log -Pattern "ERROR") { throw "Errors in the log" }
 
   release:
     # Keeps one "Latest build" release up to date with main
     if: github.ref == 'refs/heads/main'
-    needs: windows-exe
+    needs: try-on-windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
