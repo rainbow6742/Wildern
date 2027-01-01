@@ -6,8 +6,10 @@ __pycache__/
 # Local saves
 /worlds/
 
-# PyInstaller output
-/build/
+# Built game
 /dist/
+
+# PyInstaller output (the old Python game)
+/build/
 /Wildern.exe
 *.spec

@@ -1,27 +1,26 @@
 # Working on Wildern
 
-Two separate games share this repository:
+Wildern is a top-down survival game in `godot/` (Godot 4.8, GDScript). All work goes there.
 
-- `godot/`: the top-down remake (Godot 4.8, GDScript). **New work goes here.**
-- `wildern/`, `main.py`, `tests/`: the original side-view game (Python, Pygame). Players
-  still download it. Leave it alone unless the task is about it, but use it as the source
-  for rules to bring over: recipes, tool tiers and armour in `wildern/blocks.py`, rates and
-  timings in `wildern/settings.py`.
+`wildern/` holds the original Python game. It is retired: do not extend, fix or release it.
+It stays for now as the source for rules to bring over; see "Removing the Python game".
 
 ## Commands
 
 ```bash
+make setup       # download Godot, once
 make run         # play; stays open until the window is closed
-make -j test     # all remake tests, a few seconds, no window
+make -j test     # all tests, a few seconds, no window
 make test-maps   # only tables and map generation
 make test-play   # only playing the main scene
+make build       # dist/Wildern.exe, the same way GitHub builds it
 ```
 
 Run `make -j test` after every change in `godot/`. Make imports new art and scripts first;
 without make, run Godot with `--headless --path godot --import` before anything else, or new
 `class_name`s are not found.
 
-## How the remake fits together
+## How the game fits together
 
 `main.gd` owns the maps, inventory and time, and turns input into actions. Each map is a
 `MapData` (plain data, no nodes) shown by a `WorldMap` (tile layers, lights).
@@ -63,21 +62,36 @@ Running that script overwrites all sheets, so do not run it once real art has be
 ## Style
 
 - GDScript: typed, tabs, lines up to 100 characters, `##` doc comments that say why.
-- Python: standard library only in `godot/tools/`.
+- Python, in `godot/tools/`: standard library only.
 - Commit the `.import` and `.uid` files that Godot makes; `godot/.godot/` is ignored.
 
-## Releases
+## Builds and releases
 
-**Every push to `main` rebuilds `Wildern.exe` from the Python game and replaces the public
-"Latest build" release** (`.github/workflows/build.yml`). The remake is not built or tested
-in GitHub Actions yet.
+`.github/workflows/build.yml` tests and builds every push, and starts the exe on Windows.
+**A push to `main` also replaces the public "Latest build" download**, so `main` has to stay
+playable; try bigger changes on a branch first. The workflow only calls make, so a failure
+can be repeated here with the same command.
 
-## Python game
+- `godot/tests/` and `godot/tools/` are left out of the exe (`godot/export_presets.cfg`).
+- For a new Godot version, change the version and checksums in `godot/tools/get_godot.py`,
+  the names in the `Makefile`, and the version in the READMEs and this file.
 
-Install `requirements.txt` and pytest, then `python -m pytest tests`. `pygame` 2.6.1 has no
-package for Python 3.14; use 3.12, as the release build does.
-
-## Not in the remake yet
+## Not in the game yet
 
 In the planned order: crafting and tool tiers, saving, health and hunger, mobs and combat,
-weather, music, menus, a Windows build in GitHub Actions.
+weather, music, menus. Take a feature off this list, and off the one in `README.md`, when it
+is done.
+
+## Removing the Python game
+
+Bring these over first:
+
+- [ ] Recipes, tool tiers and armour: `wildern/blocks.py`
+- [ ] Rates and timings (hunger, regeneration, drowning, day length): `wildern/settings.py`
+- [ ] Mob behaviour and damage: `wildern/entities/mobs.py`
+- [ ] When each song plays: `wildern/game/music.py`, with the MP3s in `assets/`
+- [ ] Weather chances and lightning: `wildern/world/world.py`, `wildern/game/weather.py`
+
+Then, when the user asks for it, delete `wildern/`, `tests/`, `assets/`, `main.py`,
+`build.py`, `requirements.txt`, `Wildernlogo.ico`, and the parts about it in `README.md`,
+`.gitignore` and this file. The icon is already in `godot/icon.png`.
