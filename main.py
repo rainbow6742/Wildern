@@ -1,6 +1,6 @@
 """Starts Wildern: python main.py"""
-from wildern.game import Game
+from topdown.app import main
 
 
 if __name__ == "__main__":
-    Game().run()
+    main()
