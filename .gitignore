@@ -9,7 +9,6 @@ __pycache__/
 # Built game
 /dist/
 
-# PyInstaller output (the old Python game)
+# PyInstaller's working files
 /build/
-/Wildern.exe
 *.spec

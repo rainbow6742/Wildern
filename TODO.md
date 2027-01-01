@@ -1,6 +1,6 @@
 # Moving the old game's features over
 
-Everything the Python game in `wildern/` can do, and what happens to it in the new game.
+Everything the side-view game in `wildern/` can do, and what happens to it in the new game.
 Each step leaves the game playable, so each can be released on its own. Numbers are the old
 game's, as a starting point.
 
@@ -16,7 +16,7 @@ The suggestion applies unless decided otherwise.
 
 | # | Question | Suggestion |
 | --- | --- | --- |
-| 1 | Where do diamond and deepslate go, without digging down? | A second, deeper cave floor, with lava |
+| 1 | Where do diamond and deepslate go? | In the deeper caves, from the second down, with lava |
 | 2 | Leaves are needed for beds, but trees are now one piece | A felled tree gives 3 wood and 1-2 leaves, and sometimes an apple |
 | 3 | Hunger ran out in 83 seconds on Normal | Much slower: about one full day (8 minutes) |
 | 4 | Slime, rotten flesh, fish, squid and larom had no use | Fish and squid become food; decide the rest with mobs |
@@ -41,7 +41,7 @@ Done when: from empty hands, a player can get to an iron pickaxe.
 
 ## 2. Saving
 
-- [ ] Save both maps, player, inventory, time and seed to `user://`, with a version number
+- [ ] Save all levels, player, inventory, time and seed to the user's folder, with a version number
 - [ ] Store whole maps, not just the changes, so a new generator cannot break old saves
 - [ ] Save every 30 seconds, on F5 and when closing the window
 - [ ] Load on start; a broken file must give a message, not a crash, and never be overwritten
@@ -80,9 +80,9 @@ Mobs hit about once a second while touching the player. The larom waits for lava
 ## 5. World
 
 - [ ] Snow area with snow, ice and snowy trees; ice is slippery
-- [ ] Deeper cave floor with deepslate, diamond and lava (decision 1); lava costs 15 health
+- [x] Digging down through every spot, into caves without end, shown as a flat map
+- [ ] Deeper caves with deepslate, diamond and lava (decision 1); lava costs 15 health
       per second and glows
-- [x] Digging up ground: grass, sand, cave floor
 - [ ] Digging up snow, once there is a snow area
 - [ ] Regrowing trees (new): the island is finite, so wood could run out
 
@@ -91,7 +91,7 @@ Mobs hit about once a second while touching the player. The larom waits for lava
 - [ ] New weather every day: 13 in 16 clear, 2 in 16 rain, 1 in 16 thunderstorm
 - [ ] Rain, snow in the snow area, darker storms; none of it in the cave
 - [ ] Lightning every 3-8 seconds in a storm: 30 damage within 1 tile
-- [ ] Move the 9 songs from `assets/` to `godot/assets/music/`
+- [ ] Move the 9 songs from `assets/` to `topdown/assets/music/`
 - [ ] Choose the song: cave, then snow area, then rain or storm, then day or night
       (`plains_music_mix` in `wildern/game/music.py`), fading between songs
 - [ ] Sound effects (new): steps, mining, hits
@@ -107,13 +107,12 @@ Mobs hit about once a second while touching the player. The larom waits for lava
 - [ ] Characters: Ranger, Explorer and Gardener, with their own colors and speeds
 - [ ] Settings: volume (new), zoom, fullscreen; remembered between runs
 
-## 8. Remove the Python game
+## 8. Remove the side-view game
 
 Only when the user asks for it, and with every step above done or dropped.
 
 - [ ] Go through `wildern/` once more for anything missing here
-- [ ] Delete `wildern/`, `tests/`, `assets/`, `main.py`, `build.py`, `requirements.txt` and
-      `Wildernlogo.ico`
+- [ ] Delete `wildern/`, `assets/` and its tests (all but `tests/test_topdown.py`)
 - [ ] Remove the parts about it in `README.md`, `AGENTS.md` and `.gitignore`
 
 ## Not moving over

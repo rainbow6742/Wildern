@@ -1,20 +1,17 @@
 # Original side-view game (retired)
 
-The first version of Wildern, made with Python and Pygame. It is no longer developed or
-released, and will be removed once the new game in [`godot/`](../godot/README.md) has taken
-over what it needs from here. Until then it can be run from the repository folder, with
+The first version of Wildern. It is no longer developed or released, and will be removed once
+the new game in [`topdown/`](../topdown/README.md) has taken over what it needs from here. Until then it can be run from the repository folder, with
 Python 3.12 (`pygame` 2.6.1 has no package for 3.14):
 
 ```bash
 python -m pip install -r requirements.txt
-python main.py
+python -m wildern
 ```
-
-`python build.py` still makes an exe of it; that needs PyInstaller.
 
 ## Code layout
 
-`main.py` only starts the game; the code lives in the `wildern` package.
+`__main__.py` only starts the game; the code lives in the `wildern` package.
 
 | Path | What is in it |
 | --- | --- |
@@ -36,7 +33,7 @@ Run the tests with:
 
 ```bash
 python -m pip install pytest
-python -m pytest tests
+python -m pytest tests --ignore tests/test_topdown.py
 ```
 
 ## Controls

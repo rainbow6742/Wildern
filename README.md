@@ -1,7 +1,8 @@
 # Wildern
 
 A 2D survival game seen from above: explore an island, chop trees, mine, build, and dig for
-ore in the cave, by day and by night.
+ore in the caves, by day and by night. Every spot can be dug for ever: below each cave is
+another one.
 
 It is an early version. Crafting, saving, health, mobs, weather and music are still to come.
 
@@ -20,30 +21,42 @@ it again to update.
 | Left mouse (hold) | Chop, mine, or dig up the ground |
 | Right mouse | Place the selected item |
 | 1-9 or mouse wheel | Select an item |
-| E | Enter or leave the cave |
+| E | Enter the cave, or climb a ladder |
 | F4 | Fullscreen |
 
 You start with planks and torches to build with.
 
+Digging turns the picture into a flat map, on which darker squares are deeper. Dig through all
+four layers of a spot and you fall into the cave below, where the picture is at a tilt again.
+There is a ladder back up wherever you land.
+
 ## Development
 
-The game is made with [Godot 4.8](https://godotengine.org/) and lives in
-[`godot/`](godot/README.md). On Linux or WSL, with make and Python 3.11 or newer:
+The game is made with Python and [Pygame](https://www.pygame.org/), and lives in
+[`topdown/`](topdown/README.md). On Linux or WSL, with make and either
+[uv](https://docs.astral.sh/uv/) or Python 3.12:
 
 ```bash
-make setup      # download Godot, once
+make setup      # download what it needs into .venv
 make run        # play
-make edit       # open the project in the Godot editor
-make -j test    # run the tests
-make build      # build dist/Wildern.exe; the first time downloads over 1 GB
+make test       # run the tests
+make build      # build an executable for this system in dist/
 ```
 
-- [`godot/README.md`](godot/README.md): code layout, and how to replace the placeholder art
+On Windows, with Python 3.12 (`pygame` 2.6.1 has no package for 3.14):
+
+```bash
+python -m pip install -r requirements-dev.txt
+python main.py
+python build.py   # dist/Wildern.exe
+```
+
+- [`topdown/README.md`](topdown/README.md): code layout, and how to replace the placeholder art
 - [`TODO.md`](TODO.md): what is planned, in order
 - [`AGENTS.md`](AGENTS.md): conventions and pitfalls, for AI agents and people
 
 Every push is tested and built by GitHub Actions, and a push to `main` also replaces the
 download above.
 
-The original side-view game, made with Python, is in [`wildern/`](wildern/README.md). It is
+The original side-view game is in [`wildern/`](wildern/README.md). It is
 retired and will be removed.
