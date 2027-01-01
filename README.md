@@ -39,6 +39,7 @@ make build      # build dist/Wildern.exe; the first time downloads over 1 GB
 ```
 
 - [`godot/README.md`](godot/README.md): code layout, and how to replace the placeholder art
+- [`TODO.md`](TODO.md): what is planned, in order
 - [`AGENTS.md`](AGENTS.md): conventions and pitfalls, for AI agents and people
 
 Every push is tested and built by GitHub Actions, and a push to `main` also replaces the

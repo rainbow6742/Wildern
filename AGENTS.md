@@ -3,7 +3,7 @@
 Wildern is a top-down survival game in `godot/` (Godot 4.8, GDScript). All work goes there.
 
 `wildern/` holds the original Python game. It is retired: do not extend, fix or release it.
-It stays for now as the source for rules to bring over; see "Removing the Python game".
+It stays for now as the source for rules to bring over; see [`TODO.md`](TODO.md).
 
 ## Commands
 
@@ -76,22 +76,8 @@ can be repeated here with the same command.
 - For a new Godot version, change the version and checksums in `godot/tools/get_godot.py`,
   the names in the `Makefile`, and the version in the READMEs and this file.
 
-## Not in the game yet
+## What to work on
 
-In the planned order: crafting and tool tiers, saving, health and hunger, mobs and combat,
-weather, music, menus. Take a feature off this list, and off the one in `README.md`, when it
-is done.
-
-## Removing the Python game
-
-Bring these over first:
-
-- [ ] Recipes, tool tiers and armour: `wildern/blocks.py`
-- [ ] Rates and timings (hunger, regeneration, drowning, day length): `wildern/settings.py`
-- [ ] Mob behaviour and damage: `wildern/entities/mobs.py`
-- [ ] When each song plays: `wildern/game/music.py`, with the MP3s in `assets/`
-- [ ] Weather chances and lightning: `wildern/world/world.py`, `wildern/game/weather.py`
-
-Then, when the user asks for it, delete `wildern/`, `tests/`, `assets/`, `main.py`,
-`build.py`, `requirements.txt`, `Wildernlogo.ico`, and the parts about it in `README.md`,
-`.gitignore` and this file. The icon is already in `godot/icon.png`.
+[`TODO.md`](TODO.md) lists the features to bring over from the Python game, in order, with
+the old numbers and where to find them. Tick off what is done there, and update the list of
+missing features at the top of `README.md`. Do not delete the Python game unless asked.
