@@ -1,12 +1,41 @@
 # Wildern
 
-A small 2.5D block-building survival game made with Python and Pygame.
+A small block-building survival game, in two versions:
 
-## Download:
+| Version | Made with | Status |
+| --- | --- | --- |
+| **Top-down remake**, in [`godot/`](godot/README.md) | Godot 4.8 | New work happens here. A playable prototype |
+| **Original side view**, in `wildern/` | Python and Pygame | Complete, and the one you can download |
 
-Windows:
+## Top-down remake
 
-Install at https://github.com/rainbow6742/Wildern/releases/download/latest/Wildern.exe 
+Walk around a generated island, chop trees, mine, build, and dig for ore in a cave, by day
+and by night. Crafting, saving, health, mobs, weather and music are still to come.
+
+```bash
+make run        # play
+make edit       # open the project in the Godot editor
+make -j test    # run the tests
+```
+
+This needs make and [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/) in
+`~/tools/godot-4.8`; for a copy somewhere else, add `GODOT=/path/to/godot`. Controls, code
+layout and how to replace the placeholder art are in [`godot/README.md`](godot/README.md).
+
+Working on the code with an AI agent? See [`AGENTS.md`](AGENTS.md).
+
+# Original side-view game
+
+## Download
+
+Windows: https://github.com/rainbow6742/Wildern/releases/download/latest/Wildern.exe
+
+To run it from the source instead:
+
+```bash
+python -m pip install -r requirements.txt
+python main.py
+```
 
 ## Code layout
 
