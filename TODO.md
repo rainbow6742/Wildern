@@ -20,7 +20,7 @@ The suggestion applies unless decided otherwise.
 | 2 | Leaves are needed for beds, but trees are now one piece | A felled tree gives 3 wood and 1-2 leaves, and sometimes an apple |
 | 3 | Hunger ran out in 83 seconds on Normal | Much slower: about one full day (8 minutes) |
 | 4 | Slime, rotten flesh, fish, squid and larom had no use | Fish and squid become food; decide the rest with mobs |
-| 5 | Is water still a wall, or can you swim? | A wall for now. So no drowning, and fish are caught from the shore |
+| 5 | Is water still a wall, or can you swim? | Decided: you can swim, and drown |
 | 6 | Can old saves be opened? | No: old worlds are side views |
 
 ## 1. Crafting and tools
@@ -52,24 +52,29 @@ maps must keep old saves working.
 
 ## 3. Health and food
 
-- [ ] Health of 100 with a bar; heals 1 per second
+- [x] Health of 100 with a bar; heals 1 per second
+- [x] Falls of more than 3 blocks hurt, 25 health per block (new)
 - [ ] Hunger (decision 3); at zero it costs 4 health per second
+- [x] Growing lettuce and tomatoes, which heal on R (new)
 - [ ] Apples on R: +30 hunger, and 3 extra health per second for 100 seconds
 - [ ] Armor: takes off 10, 20, 35 or 50% of damage; worn armor shows on the character
-- [ ] Death: back at the spawn point with 60 health, without items unless Keep Inventory is on
+- [x] Death: back at the spawn point with 60 health, without items
+- [ ] Keep Inventory: a choice to not lose items
 - [ ] Bed: sets the spawn point; at night it also skips to sunrise
-- [ ] Hurt animation
+- [x] Hurt animation: flashes red
 
 ## 4. Mobs and combat
 
-- [ ] Attack with F or a click: 1 damage, every 0.35 seconds
-- [ ] Health bars on hurt mobs, loot, and knockback (new)
-- [ ] Walking around obstacles; the old mobs only jumped over them
+- [x] Attack with F or a click: 1 damage, every 0.35 seconds
+- [x] Health bars on hurt mobs, and knockback (new)
+- [ ] Loot
+- [x] Walking around obstacles; the old mobs only jumped over them
 
 | | Mob | Health | Damage | Where and when | Drops |
 | --- | --- | --- | --- | --- | --- |
-| [ ] | Slime | 3-4 | 8 | By day too; 7 at the start, 12 on Hard | Slime |
-| [ ] | Zombie | 4-5 | 10 | At night, up to 8, a new one every 7 s; gone by day | Rotten flesh |
+| [x] | Slime | 3-4 | 8 | By day too; 7 at the start, 12 on Hard | Slime |
+| [x] | Zombie | 4-5 | 10 | At night, up to 8, a new one every 7 s; gone by day | Rotten flesh |
+| [x] | Skeleton (new) | 4 | 8 | At night, up to 4, every 10 s; shoots arrows | Nothing |
 | [ ] | Cave spider | 5 | 10 | In the cave, up to 5, every 12 s | Nothing |
 | [ ] | Fish | 2 | 0 | Water, up to 5, every 12 s | Fish |
 | [ ] | Squid | 2 | 0 | Water, up to 3, every 12 s | Squid |
@@ -119,9 +124,8 @@ Only when the user asks for it, and with every step above done or dropped.
 
 These only make sense in a side view, or are replaced by something else:
 
-- Jumping, fall damage, looking left and right (Q/E), cave and dirt background walls
+- Looking left and right (Q/E), cave and dirt background walls
 - Flowing water and lava, falling sand, decaying leaves
-- Swimming and drowning (decision 5)
 - The endless world: the island has an edge
 - Drifting clouds; cloud shadows on the ground could take their place
 

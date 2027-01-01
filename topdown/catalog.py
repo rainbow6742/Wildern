@@ -11,6 +11,7 @@ BLOCK_HEIGHT = 12  # Pixels of the front of a block, at a tilt
 #   seconds        time to mine (left out: cannot be mined)
 #   drop, amount   what mining gives
 #   light          colour of the light it gives off
+#   ripe           for plants: what a grown one gives; the frames are how far it has grown
 #   leads          levels up (-1) or down (1) that it takes the player
 OBJECTS = {
     "tree": {"sheet": "trees", "region": (0, 0, 32, 48), "body": (10, 10),
@@ -39,10 +40,14 @@ OBJECTS = {
              "seconds": 0.32, "drop": "dirt", "amount": 1},
     "sand": {"sheet": "blocks", "region": (144, 0, 16, 28), "body": (16, 16),
              "seconds": 0.24, "drop": "sand", "amount": 1},
+    "lettuce_crop": {"sheet": "crops", "region": (0, 0, 16, 28), "frames": 4, "seconds": 0.2,
+                     "drop": "lettuce_seeds", "amount": 1, "ripe": "lettuce"},
+    "tomato_crop": {"sheet": "crops", "region": (64, 0, 16, 28), "frames": 4, "seconds": 0.2,
+                    "drop": "tomato_seeds", "amount": 1, "ripe": "tomato"},
 }
 
 # Items in hotbar order; the order is also their column in items.png.
-# "places" names the object that a right click puts down.
+# "places" names the object that a right click puts down, "heals" is the health from eating it.
 ITEMS = {
     "wood": {"label": "Wood", "color": (142, 96, 52), "places": "wood"},
     "stone": {"label": "Stone", "color": (126, 130, 137), "places": "stone"},
@@ -53,6 +58,12 @@ ITEMS = {
     "torch": {"label": "Torch", "color": (246, 190, 74), "places": "torch"},
     "dirt": {"label": "Dirt", "color": (125, 83, 48), "places": "dirt"},
     "sand": {"label": "Sand", "color": (222, 201, 134), "places": "sand"},
+    "lettuce_seeds": {"label": "Lettuce seeds", "color": (150, 196, 92),
+                      "places": "lettuce_crop"},
+    "tomato_seeds": {"label": "Tomato seeds", "color": (232, 200, 120),
+                     "places": "tomato_crop"},
+    "lettuce": {"label": "Lettuce", "color": (118, 186, 72), "heals": 10},
+    "tomato": {"label": "Tomato", "color": (214, 62, 48), "heals": 15},
 }
 
 # What digging gives, from the top layer down. Below the last one is the next cave, so the
@@ -65,7 +76,12 @@ LAYERS = {
 DIG_SECONDS = {"dirt": 0.32, "sand": 0.24, "stone": 0.7}
 
 # Crafting does not exist yet, so the player starts with something to build with.
-STARTER_ITEMS = {"planks": 20, "torch": 10}
+STARTER_ITEMS = {"planks": 20, "torch": 10, "lettuce_seeds": 3, "tomato_seeds": 3}
+
+# Seeds found when digging up wild plants, by the column in decor.png.
+WILD_SEEDS = {0: "tomato_seeds", 1: "tomato_seeds", 2: "lettuce_seeds"}
+GROW_SECONDS = 120.0
+RIPE_AMOUNT = 2  # Of both the vegetable and its seeds
 
 
 def is_block(name):

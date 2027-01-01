@@ -1,14 +1,19 @@
 """Hotbar, clock, messages and the hint above the hotbar. Positions are in picture pixels and
 drawn enlarged, so that texts are sharp."""
+import math
 from functools import lru_cache
 
 import pygame
 
 from topdown.catalog import ITEMS
 from topdown.game import CYCLE_SECONDS
+from topdown.player import BREATH_SECONDS, MAX_HEALTH
 from topdown.view import SIZE
 
 SLOT = 20
+HEALTH_WIDTH = 50
+RED, DARK_RED = (214, 68, 62), (88, 36, 42)
+BLUE, DARK_BLUE = (92, 168, 232), (34, 58, 92)
 DARK, PANEL = (33, 31, 43), (69, 64, 82)
 YELLOW, CREAM, WHITE = (255, 219, 102), (255, 237, 178), (255, 255, 255)
 
@@ -32,11 +37,23 @@ class Hud:
             self._box(screen, PANEL, (x + 1.5, top + 1.5, SLOT - 3, SLOT - 3))
             screen.blit((self._icons if count else self._faint)[item],
                         ((x + 2) * self.scale, (top + 1) * self.scale))
-            self.text(screen, str(i + 1), (x + 2, top + 1), 6, (190, 188, 196))
+            if i < 10:
+                self.text(screen, str((i + 1) % 10), (x + 2, top + 1), 6, (190, 188, 196))
             if count:
                 self.text(screen, str(count), (x + SLOT - 2, top + SLOT - 9), 8, align=1)
+        health = game.player.health
+        self._box(screen, DARK, (left - 2, top - 11, HEALTH_WIDTH + 2, 8))
+        self._box(screen, DARK_RED, (left - 1, top - 10, HEALTH_WIDTH, 6))
+        self._box(screen, RED, (left - 1, top - 10, HEALTH_WIDTH * health / MAX_HEALTH, 6))
+        self.text(screen, str(math.ceil(health)), (left + HEALTH_WIDTH / 2 - 1, top - 11), 6,
+                  align=0.5)
+        breath = game.player.breath / BREATH_SECONDS
+        if breath < 1:
+            self._box(screen, DARK, (left - 2, top - 17, HEALTH_WIDTH + 2, 6))
+            self._box(screen, DARK_BLUE, (left - 1, top - 16, HEALTH_WIDTH, 4))
+            self._box(screen, BLUE, (left - 1, top - 16, HEALTH_WIDTH * breath, 4))
         hint = game.portal_label()
-        self.text(screen, f"E: {hint}" if hint else ITEMS[game.selected]["label"],
+        self.text(screen, f"E: {hint}" if hint else self._label(game),
                   (SIZE[0] / 2, top - 15), 9, CREAM, 0.5)
         if game.message_left:
             self.text(screen, game.message, (SIZE[0] / 2, top - 28), 9, WHITE, 0.5,
@@ -47,8 +64,13 @@ class Hud:
                   (SIZE[0] - 6, 5), 9, align=1)
         if game.depth:
             self.text(screen, f"Cave {game.depth}", (SIZE[0] - 6, 17), 9, CREAM, 1)
-        self.text(screen, "WASD move   Space: jump   Left: mine or dig   Right: place   "
-                  f"1-{len(ITEMS)}: item   F4: fullscreen", (6, 5), 8, (205, 205, 205))
+        self.text(screen, "WASD move   Space: jump, swim up   Left: mine, hit   Right: place   "
+                  "R: eat   F4: fullscreen", (6, 5), 8, (205, 205, 205))
+
+    @staticmethod
+    def _label(game):
+        item = ITEMS[game.selected]
+        return item["label"] + ("   R: eat" if "heals" in item else "")
 
     def text(self, screen, text, at, size, color=WHITE, align=0.0, alpha=1.0):
         """Align is the part of the width to the left of the position."""

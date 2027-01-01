@@ -2,9 +2,11 @@
 (later) saved on its own."""
 import math
 
-from topdown.catalog import DIG_SECONDS, LAYERS, OBJECTS, is_block
+from topdown.catalog import (
+    DIG_SECONDS, GROW_SECONDS, LAYERS, OBJECTS, RIPE_AMOUNT, WILD_SEEDS, is_block)
 
 MAX_HEIGHT = 6  # Blocks above the ground that can be stacked
+WATER_DEPTH = 3
 BODY_HEIGHT = 1.7  # Blocks; the room that the player needs under a bridge
 # Clockwise from the top; edge_mask() counts on this order.
 SIDES = ((0, -1), (1, 0), (0, 1), (-1, 0))
@@ -19,6 +21,7 @@ class MapData:
         self.above = {}    # list of names stacked on the object, from the bottom up
         # Blocks with room below them, and what stands on those: {height of the bottom: name}
         self.bridges = {}
+        self.crops = {}    # seconds that the plant on a cell has grown
         self.decor = {}    # flowers and such per cell, as a column in decor.png
         self.spawn = (0, 0)
         # Levels with a sky follow the time of day; the others are always dark.
@@ -26,6 +29,9 @@ class MapData:
 
     def is_inside(self, cell):
         return 0 <= cell[0] < self.size[0] and 0 <= cell[1] < self.size[1]
+
+    def is_water(self, cell):
+        return self.ground.get(cell) == "water"
 
     def surface(self, cell):
         """What the ground looks like now: as generated, or "dirt", "sand" or "stone" where a
@@ -54,9 +60,12 @@ class MapData:
 
     def height(self, cell):
         """Height of the stack on the ground of a cell, in blocks above the untouched ground;
-        below zero in a hole. Infinite for what nobody can get onto. Leaves out bridges."""
-        if not self.is_inside(cell) or self.ground[cell] == "water":
+        below zero in a hole or in water. Infinite for what nobody can get onto. Leaves out
+        bridges."""
+        if not self.is_inside(cell):
             return math.inf
+        if self.ground[cell] == "water":
+            return -WATER_DEPTH
         things = self.things(cell)
         if things and "body" in OBJECTS[things[0]] and not is_block(things[0]):
             return math.inf
@@ -81,7 +90,7 @@ class MapData:
             for bottom, name in self.bridges.get(cell, {}).items())
 
     def is_solid(self, cell):
-        """Whether the cell stops someone for now. Water does; outside the map is a wall."""
+        """Whether nobody can stand on the cell for now."""
         return (not self.is_inside(cell) or self.ground[cell] == "water"
                 or "body" in OBJECTS.get(self.objects.get(cell), ()))
 
@@ -129,14 +138,32 @@ class MapData:
             -self.dug.get(cell, 0) <= bottom < self.height(cell))
 
     def work_at(self, cell, bridge=None):
-        """(seconds, item, amount) for mining or digging a cell, or None."""
+        """(seconds, {item: amount}) for mining or digging a cell, or None."""
         if self.can_mine(cell, bridge):
             row = OBJECTS[self.top(cell) if bridge is None else self.bridges[cell][bridge]]
-            return row["seconds"], row["drop"], row["amount"]
+            if "ripe" in row and self.ripeness(cell) == 1:
+                return row["seconds"], {row["ripe"]: RIPE_AMOUNT, row["drop"]: RIPE_AMOUNT}
+            return row["seconds"], {row["drop"]: row["amount"]}
         if bridge is None and self.can_dig(cell):
             item = LAYERS[self.ground[cell]][self.dug.get(cell, 0)]
-            return DIG_SECONDS[item], item, 1
+            items = {item: 1}
+            if self.decor.get(cell) in WILD_SEEDS:
+                items[WILD_SEEDS[self.decor[cell]]] = 1
+            return DIG_SECONDS[item], items
         return None
+
+    def can_plant(self, cell):
+        """Plants need grass or dirt, and the sky."""
+        return (self.has_sky and self.is_inside(cell) and cell not in self.objects
+                and self.surface(cell) in ("grass", "dirt"))
+
+    def ripeness(self, cell):
+        """How far a plant has grown, from 0 to 1."""
+        return min(1.0, self.crops.get(cell, 0.0) / GROW_SECONDS)
+
+    def grow(self, delta):
+        for cell in self.crops:
+            self.crops[cell] += delta
 
     def put(self, cell, name, bridge=None):
         """Puts something on the ground of a cell, on top of what is there already, or with its
@@ -148,6 +175,8 @@ class MapData:
             self.above.setdefault(cell, []).append(name)
         else:
             self.objects[cell] = name
+            if "ripe" in OBJECTS[name]:
+                self.crops[cell] = 0.0
         self.decor.pop(cell, None)
 
     def take(self, cell, bridge=None):
@@ -160,6 +189,7 @@ class MapData:
         above = self.above.get(cell)
         if not above:
             del self.objects[cell]
+            self.crops.pop(cell, None)
             return
         above.pop()
         if not above:

@@ -47,11 +47,12 @@ class View:
     def draw_game(self, game, camera):
         """The whole picture, except for the texts on top."""
         level, player = game.level, game.player
+        mobs = game.mobs if game.depth == 0 else None
         tint = lights.sky_color(game.time) if level.has_sky else lights.CAVE_COLOR
         if game.flatness < 1:
-            self._draw_tilted(self.canvas, level, camera, game.time, player)
+            self._draw_tilted(self.canvas, level, camera, game.time, player, mobs)
         if game.flatness > 0:
-            self._draw_flat(self._map, level, camera, game.time, player)
+            self._draw_flat(self._map, level, camera, game.time, player, mobs)
             self._map.set_alpha(round(255 * game.flatness))
             self.canvas.blit(self._map, (0, 0))
         self._draw_bursts(game.bursts, camera)
@@ -65,7 +66,7 @@ class View:
         self._shine(level, camera, lights.sky_color(time))
         return self.canvas
 
-    def _draw_tilted(self, canvas, level, camera, time, player=None):
+    def _draw_tilted(self, canvas, level, camera, time, player=None, mobs=None):
         sprites, objects = self.sprites, level.objects
         left, top = camera.corner
         for cell in visible(level, camera):
@@ -80,9 +81,13 @@ class View:
         # into view. Everything gets the height on the map that decides about that.
         drawings = []
         if player:
-            front = max([player.y] + [(row + 0.5) * TILE + 0.1 for row in range(
-                player.cell[1], player.cell[1] + 2) if _is_above(level, row, player)])
-            drawings.append((front, self._draw_player, (canvas, player, left, top)))
+            front = _depth(level, player)
+            drawings.append((front, self._draw_body, (canvas, player, left, top)))
+        for mob in mobs.all if mobs else ():
+            drawings.append((_depth(level, mob), self._draw_body, (canvas, mob, left, top)))
+        for arrow in mobs.arrows if mobs else ():
+            drawings.append((arrow.y + 8, _draw_arrow,
+                             (canvas, arrow, left, top + round(arrow.z * BLOCK_HEIGHT))))
         for cell in visible(level, camera, MAX_HEIGHT + 1):
             middle = (cell[1] + 0.5) * TILE
             if cell in objects:
@@ -123,20 +128,27 @@ class View:
                 canvas.blit(sprites.block_top(name, -height - 1), (x, y))
                 height += 1
                 continue
-            frames = sprites.objects[name]
-            picture = sprites.faded[name] if faded else frames[int(time * 8) % len(frames)]
+            picture = sprites.faded[name] if faded else _frame(
+                sprites.objects[name], name, level, cell, time)
             canvas.blit(picture, (x + (TILE - picture.get_width()) // 2,
                                   y + TILE - picture.get_height() - max(0, height) * BLOCK_HEIGHT))
             height += is_block(name)
 
-    def _draw_player(self, canvas, player, left, top):
-        x, y = round(player.x) - left, round(player.y) - top
-        if player.airborne:
-            _draw_shadow(canvas, x, y - round(max(0, player.ground) * BLOCK_HEIGHT))
-        canvas.blit(self.sprites.player(player),
-                    (x - 16, y - 28 - round(max(0, player.z) * BLOCK_HEIGHT)))
+    def _draw_body(self, canvas, body, left, top):
+        """The player or a mob, standing, in the air or in the water."""
+        x, y = round(body.x) - left, round(body.y) - top
+        if body.airborne:
+            _draw_shadow(canvas, x, y - round(max(0, body.ground) * BLOCK_HEIGHT))
+        picture = _reddened(self.sprites.body(body), body)
+        width, height = picture.get_size()
+        feet = height - 4 if height > 16 else height - 1  # Below them is empty space
+        y -= round(max(0, body.z) * BLOCK_HEIGHT)
+        if body.swimming:
+            picture = _in_water(picture, feet, round((0.7 - body.z) * BLOCK_HEIGHT))
+        canvas.blit(picture, (x - width // 2, y - feet))
+        _draw_health(canvas, body, x, y - feet - 2)
 
-    def _draw_flat(self, canvas, level, camera, time, player):
+    def _draw_flat(self, canvas, level, camera, time, player, mobs):
         sprites = self.sprites
         left, top = camera.corner
         for cell in visible(level, camera):
@@ -160,8 +172,7 @@ class View:
                                 (cell[0] * TILE - left, cell[1] * TILE - top))
                     _draw_walls(canvas, level, cell, cell[0] * TILE - left, cell[1] * TILE - top)
                     continue
-                frames = sprites.tops[name]
-                picture = frames[int(time * 8) % len(frames)]
+                picture = _frame(sprites.tops[name], name, level, cell, time)
                 if crowns and math.dist((x, y), (player.x, player.y)) < 20:
                     picture = sprites.faded_tops[name]
                 width, height = picture.get_size()
@@ -172,15 +183,25 @@ class View:
                     _draw_steps(canvas, level.height(cell), cell, left, top)
             if not crowns:
                 self._draw_bridges_flat(canvas, level, camera, time, player, False)
-                x, y = round(player.x) - left, round(player.y) - 2 - top
-                picture = sprites.player(player, True)
-                if player.airborne:
-                    # Closer to the eye, so bigger.
-                    _draw_shadow(canvas, x + 2, y + 3)
-                    size = 1 + max(0, player.z - player.ground) / 8
-                    picture = pygame.transform.scale_by(picture, size)
-                canvas.blit(picture, picture.get_rect(center=(x, y)))
+                for body in (*mobs.all, player) if mobs else (player,):
+                    self._draw_body_flat(canvas, body, left, top)
+                for arrow in mobs.arrows if mobs else ():
+                    _draw_arrow(canvas, arrow, left, top)
                 self._draw_bridges_flat(canvas, level, camera, time, player, True)
+
+    def _draw_body_flat(self, canvas, body, left, top):
+        x, y = round(body.x) - left, round(body.y) - 2 - top
+        picture = _reddened(self.sprites.body(body, True), body)
+        if body.airborne:
+            # Closer to the eye, so bigger.
+            _draw_shadow(canvas, x + 2, y + 3)
+            size = 1 + max(0, body.z - body.ground) / 8
+            picture = pygame.transform.scale_by(picture, size)
+        elif body.under_water:
+            picture = picture.copy()
+            picture.set_alpha(110)
+        canvas.blit(picture, picture.get_rect(center=(x, y)))
+        _draw_health(canvas, body, x, y - 14)
 
     def _draw_bridges_flat(self, canvas, level, camera, time, player, over_player):
         left, top = camera.corner
@@ -260,7 +281,7 @@ def _draw_walls(canvas, level, cell, x, y):
         return
     for dx, dy in SIDES:
         side = (cell[0] + dx, cell[1] + dy)
-        higher = min(0, level.height(side)) - level.height(cell)
+        higher = (0 if level.is_water(side) else min(0, level.height(side))) - level.height(cell)
         if higher <= 0:
             continue
         # A light rim on top, and the wall below it: the higher, the wider.
@@ -271,6 +292,56 @@ def _draw_walls(canvas, level, cell, x, y):
             else:
                 top = y + start if dy < 0 else y + TILE - start - width
                 canvas.fill(color, (x, top, TILE, width))
+
+
+def _frame(frames, name, level, cell, time):
+    """Plants show how far they have grown, other things just move."""
+    if "ripe" in OBJECTS[name]:
+        return frames[int(level.ripeness(cell) * (len(frames) - 1))]
+    return frames[int(time * 8) % len(frames)]
+
+
+def _in_water(picture, feet, deep):
+    """Lowers someone into the water: what is below the surface can only just be seen."""
+    width, height = picture.get_size()
+    wet = pygame.Surface((width, height + deep), pygame.SRCALPHA)
+    wet.blit(picture, (0, deep))
+    below = wet.subsurface((0, feet, width, height + deep - feet)).copy()
+    below.fill((120, 170, 230, 90), special_flags=pygame.BLEND_RGBA_MULT)
+    wet.fill((0, 0, 0, 0), (0, feet, width, height + deep - feet))
+    wet.blit(below, (0, feet))
+    return wet
+
+
+def _draw_arrow(canvas, arrow, left, top):
+    x, y = arrow.x - left, arrow.y - top
+    tail = x - arrow.dx * 8, y - arrow.dy * 8
+    pygame.draw.line(canvas, (150, 110, 70), tail, (x, y))
+    canvas.fill((225, 225, 230), (round(x) - 1, round(y) - 1, 2, 2))
+
+
+def _draw_health(canvas, body, x, y):
+    """A bar over mobs that were hurt; the player has one on the screen."""
+    full = getattr(body, "max_health", 0)
+    if body.health < full:
+        canvas.fill((33, 31, 43), (x - 8, y, 16, 3))
+        canvas.fill((214, 68, 62), (x - 7, y + 1, round(14 * body.health / full), 1))
+
+
+def _depth(level, body):
+    """The height on the map that decides what a body is in front of."""
+    row = body.cell[1]
+    return max([body.y] + [(near + 0.5) * TILE + 0.1 for near in (row, row + 1)
+                           if _is_above(level, near, body)])
+
+
+def _reddened(picture, player):
+    """Flashes when the player is hurt."""
+    if int(player.hurt_left * 10) % 2 == 0:
+        return picture
+    picture = picture.copy()
+    picture.fill((255, 90, 80), special_flags=pygame.BLEND_RGB_MULT)
+    return picture
 
 
 def _draw_shadow(canvas, x, y):

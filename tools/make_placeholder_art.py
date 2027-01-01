@@ -72,6 +72,7 @@ WATER = (54, 140, 200)
 STONE = (126, 130, 137)
 WOOD = (142, 96, 52)
 DIRT = (125, 83, 48)
+LETTUCE, TOMATO = (118, 186, 72), (214, 62, 48)
 PLANKS = (190, 142, 82)
 FLOOR = (74, 68, 72)
 ORES = {"coal": (38, 39, 43), "copper": (214, 120, 66), "iron": (226, 184, 152)}
@@ -286,8 +287,9 @@ def decor():
 
 
 def items():
-    """16x16 icons. Columns: wood, stone, coal, copper, iron, planks, torch, dirt, sand."""
-    sheet = Img(16 * 9, 16)
+    """16x16 icons. Columns: wood, stone, coal, copper, iron, planks, torch, dirt, sand, lettuce seeds,
+    tomato seeds, lettuce, tomato."""
+    sheet = Img(16 * 13, 16)
     icons = []
     wood = Img(16, 16)
     wood.rect(2, 5, 11, 7, WOOD)
@@ -316,6 +318,24 @@ def items():
     small_torch.rect(7, 2, 2, 4, (255, 214, 92))
     icons.append(small_torch)
     icons.extend(lump_icon(color) for color in (DIRT, SAND))
+    for color in (LETTUCE, TOMATO):
+        bag = Img(16, 16)
+        bag.rect(3, 5, 10, 9, (196, 164, 112))
+        bag.rect(5, 3, 6, 2, (168, 134, 86))
+        bag.rect(6, 7, 4, 5, color)
+        icons.append(bag)
+    lettuce = Img(16, 16)
+    lettuce.rect(3, 5, 10, 8, LETTUCE)
+    lettuce.rect(5, 3, 6, 11, LETTUCE)
+    for x, y in ((5, 6), (9, 5), (7, 9), (11, 9)):
+        lettuce.rect(x, y, 2, 3, shade(LETTUCE, 34))
+    icons.append(lettuce)
+    tomato = Img(16, 16)
+    tomato.rect(3, 6, 10, 7, TOMATO)
+    tomato.rect(5, 5, 6, 9, TOMATO)
+    tomato.rect(5, 7, 2, 2, shade(TOMATO, 60))
+    tomato.rect(6, 3, 4, 2, (70, 138, 58))
+    icons.append(tomato)
     for i, icon in enumerate(icons):
         icon.outline(NIGHT)
         sheet.paste(icon, i * 16, 0)
@@ -406,7 +426,7 @@ def player_frame(view, kind, n):
     return img
 
 
-def player():
+def player(name="player"):
     """32x32 frames. Rows: down, up, side (facing right). Columns: idle x2, walk x4, use x3."""
     sheet = Img(32 * 9, 96)
     for row, view in enumerate(("down", "up", "side")):
@@ -414,7 +434,7 @@ def player():
                   *(("use", n) for n in range(3))]
         for col, (kind, n) in enumerate(frames):
             sheet.paste(player_frame(view, kind, n), col * 32, row * 32)
-    sheet.save("player.png")
+    sheet.save(f"{name}.png")
 
 
 def player_above_frame(kind, n):
@@ -449,18 +469,78 @@ def player_above_frame(kind, n):
     return img
 
 
-def player_above():
+def player_above(name="player"):
     """32x32 frames, facing down; the game turns them. Columns as in player.png."""
     sheet = Img(32 * 9, 32)
     frames = [("idle", 0), ("idle", 1), *(("walk", n) for n in range(4)),
               *(("use", n) for n in range(3))]
     for col, (kind, n) in enumerate(frames):
         sheet.paste(player_above_frame(kind, n), col * 32, 0)
-    sheet.save("player_above.png")
+    sheet.save(f"{name}_above.png")
+
+
+def crops():
+    """16x28, standing on the bottom 16x16 cell. Four stages of lettuce, then of tomato."""
+    sheet = Img(16 * 8, 28)
+    for stage in range(4):
+        lettuce, tomato = Img(16, 28), Img(16, 28)
+        size = (1, 2, 4, 6)[stage]
+        for dy in range(-size, size + 1):
+            half = size - abs(dy) // 2
+            lettuce.rect(8 - half, 21 + dy // 2, half * 2, 1,
+                         shade(LETTUCE, 24 if dy < 0 else -18))
+        if stage == 3:
+            lettuce.rect(6, 19, 4, 3, shade(LETTUCE, 50))
+        high = (3, 7, 12, 16)[stage]
+        tomato.rect(8, 25 - high, 1, high, (70, 138, 58))
+        for i in range(2, high, 3):
+            side = -4 if i % 2 else 1
+            tomato.rect(8 + side, 25 - i - 1, 4, 2, (84, 156, 66))
+        if stage == 3:
+            for x, y in ((4, 13), (10, 16), (5, 19)):
+                tomato.rect(x, y, 3, 3, TOMATO)
+                tomato.dot(x, y, shade(TOMATO, 60))
+        for first, img in ((0, lettuce), (4, tomato)):
+            img.outline((38, 70, 40))
+            sheet.paste(img, (first + stage) * 16, 0)
+    sheet.save("crops.png")
+
+
+def monsters():
+    """Zombie and skeleton, with the layouts of player.png and player_above.png."""
+    global SKIN, HAIR, SHIRT, PANTS, BOOTS
+    before = SKIN, HAIR, SHIRT, PANTS, BOOTS
+    bone = (222, 222, 212)
+    for name, colors in (
+            ("zombie", ((112, 160, 92), (58, 84, 52), (60, 112, 112), (66, 58, 96), (48, 42, 60))),
+            ("skeleton", (bone, shade(bone, -14), shade(bone, -40), shade(bone, -56),
+                          shade(bone, -30)))):
+        SKIN, HAIR, SHIRT, PANTS, BOOTS = colors
+        player(name)
+        player_above(name)
+    SKIN, HAIR, SHIRT, PANTS, BOOTS = before
+
+
+def slime():
+    """16x16 frames: sitting, hopping."""
+    sheet = Img(32, 16)
+    color = (108, 196, 92)
+    for n, (width, height) in enumerate(((12, 8), (10, 11))):
+        img = Img(16, 16)
+        left, top = 8 - width // 2, 15 - height
+        img.rect(left, top + 2, width, height - 2, color)
+        img.rect(left + 1, top, width - 2, height, color)
+        img.rect(left + 2, top + 1, 4, 2, shade(color, 46))
+        img.rect(left + 1, 13, width - 2, 2, shade(color, -34))
+        for x in (5, 9):
+            img.rect(x, top + 4, 2, 2, NIGHT)
+        img.outline((38, 84, 44))
+        sheet.paste(img, n * 16, 0)
+    sheet.save("slime.png")
 
 
 if __name__ == "__main__":
     for draw in (ground, shores, blocks, torch, trees, cave_mouth, decor, items, player,
-                 player_above):
+                 player_above, crops, monsters, slime):
         draw()
     print("Wrote", ", ".join(sorted(p.name for p in ASSETS.glob("*.png"))))
