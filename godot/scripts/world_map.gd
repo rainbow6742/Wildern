@@ -3,7 +3,8 @@ extends Node2D
 ## Shows one MapData and keeps the picture in step when the map changes.
 
 ## Ground without shore tiles: first column in ground.png and number of columns.
-const PLAIN_GROUND := {"grass": Vector2i(0, 4), "cave": Vector2i(4, 3)}
+const PLAIN_GROUND := {"grass": Vector2i(0, 4), "cave": Vector2i(4, 3), "dirt": Vector2i(7, 2),
+	"cave_dug": Vector2i(9, 2)}
 const LIGHT_RADIUS := 72.0
 
 var data: MapData
@@ -73,6 +74,17 @@ func remove(cell: Vector2i) -> String:
 		_lights[cell].queue_free()
 		_lights.erase(cell)
 	return object
+
+
+func dig(cell: Vector2i) -> void:
+	data.ground[cell] = Catalog.DIGGABLE[data.ground[cell]].becomes
+	data.decor.erase(cell)
+	_decor.erase_cell(cell)
+	_draw_ground(cell)
+	# The edges of the cells around it depend on this one.
+	for side in MapData.SIDES:
+		if data.is_inside(cell + side):
+			_draw_ground(cell + side)
 
 
 func set_light_strength(strength: float) -> void:

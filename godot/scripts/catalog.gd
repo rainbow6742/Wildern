@@ -32,6 +32,19 @@ const OBJECTS := {
 		"seconds": 0.1, "drop": "torch", "amount": 1, "light": Color(1.0, 0.72, 0.4)},
 	"cave_mouth": {"sheet": "cave_mouth", "region": Rect2i(0, 0, 48, 40), "body": Vector2(48, 16)},
 	"ladder": {"sheet": "blocks", "region": Rect2i(112, 0, 16, 28)},
+	"dirt": {"sheet": "blocks", "region": Rect2i(128, 0, 16, 28), "body": Vector2(16, 16),
+		"seconds": 0.32, "drop": "dirt", "amount": 1},
+	"sand": {"sheet": "blocks", "region": Rect2i(144, 0, 16, 28), "body": Vector2(16, 16),
+		"seconds": 0.24, "drop": "sand", "amount": 1},
+}
+
+## Ground that can be dug up, once per cell. Ground that is not listed stays as it is.
+##   seconds, drop, amount   as for objects
+##   becomes                 the ground that is left
+const DIGGABLE := {
+	"grass": {"seconds": 0.32, "drop": "dirt", "amount": 1, "becomes": "dirt"},
+	"sand": {"seconds": 0.24, "drop": "sand", "amount": 1, "becomes": "dirt"},
+	"cave": {"seconds": 0.7, "drop": "stone", "amount": 1, "becomes": "cave_dug"},
 }
 
 ## Items in hotbar order; the order is also their column in items.png.
@@ -44,6 +57,8 @@ const ITEMS := {
 	"iron": {"label": "Iron", "color": Color8(226, 184, 152)},
 	"planks": {"label": "Planks", "color": Color8(187, 139, 77), "places": "planks"},
 	"torch": {"label": "Torch", "color": Color8(246, 190, 74), "places": "torch"},
+	"dirt": {"label": "Dirt", "color": Color8(125, 83, 48), "places": "dirt"},
+	"sand": {"label": "Sand", "color": Color8(222, 201, 134), "places": "sand"},
 }
 
 ## Crafting is not in the prototype yet, so the player starts with something to build with.

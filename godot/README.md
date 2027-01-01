@@ -8,7 +8,7 @@ version, not .NET) and press F5.
 
 | Path | What is in it |
 | --- | --- |
-| `scripts/catalog.gd` | Objects and items: the tables to edit when adding one |
+| `scripts/catalog.gd` | Objects, items and diggable ground: the tables to edit when adding one |
 | `scripts/map_data.gd` | One map as plain data |
 | `scripts/map_generator.gd` | Makes the island and the cave from a seed |
 | `scripts/world_map.gd`, `tiles.gd` | Show a map with tile layers |

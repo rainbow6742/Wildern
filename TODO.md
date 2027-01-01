@@ -25,7 +25,7 @@ The suggestion applies unless decided otherwise.
 
 ## 1. Crafting and tools
 
-- [ ] All items, with icons: dirt, sand, snow, ice, leaf, deepslate, diamond, stick,
+- [ ] All items, with icons (dirt and sand are in): snow, ice, leaf, deepslate, diamond, stick,
       workbench, bed, apple, 3 pickaxes, 4 armors, mob drops (`wildern/blocks.py`)
 - [ ] Inventory screen on I, with names and descriptions
 - [ ] Hotbar of 9 slots that the player fills, instead of one fixed slot per item
@@ -82,7 +82,8 @@ Mobs hit about once a second while touching the player. The larom waits for lava
 - [ ] Snow area with snow, ice and snowy trees; ice is slippery
 - [ ] Deeper cave floor with deepslate, diamond and lava (decision 1); lava costs 15 health
       per second and glows
-- [ ] Digging up ground: dirt, sand, snow
+- [x] Digging up ground: grass, sand, cave floor
+- [ ] Digging up snow, once there is a snow area
 - [ ] Regrowing trees (new): the island is finite, so wood could run out
 
 ## 6. Weather and music

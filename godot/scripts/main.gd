@@ -15,6 +15,9 @@ var time := 20.0
 
 var _mining_cell := Vector2i.MAX
 var _mining_time := 0.0
+## Whether the mouse button went down on bare ground. Otherwise holding it a little too long
+## after felling a tree would dig up the ground below.
+var _digging := false
 var _travelling := false
 
 @onready var player: Player = $Player
@@ -126,14 +129,18 @@ func can_place(cell: Vector2i) -> bool:
 func place(cell: Vector2i) -> bool:
 	if not can_place(cell):
 		return false
+	if cell == _mining_cell:
+		stop_mining()  # Time spent on the ground does not count for the new block.
 	map.put(cell, Catalog.ITEMS[selected].places)
 	inventory[selected] -= 1
 	return true
 
 
-## Works on a cell for a moment; call it every frame while the player keeps going.
+## Works on what stands on a cell, or on its ground if it is empty. Call it every frame while
+## the player keeps going.
 func mine(cell: Vector2i, delta: float) -> void:
-	if not (map.data.can_mine(cell) and in_reach(cell)):
+	var work := _work_at(cell)
+	if work.is_empty() or not in_reach(cell):
 		stop_mining()
 		return
 	if cell != _mining_cell:
@@ -142,12 +149,15 @@ func mine(cell: Vector2i, delta: float) -> void:
 	player.using = true
 	player.face_towards(map.center_of(cell))
 	_mining_time += delta
-	if _mining_time < Catalog.OBJECTS[map.data.objects[cell]].seconds:
+	if _mining_time < work.seconds:
 		return
-	var object: Dictionary = Catalog.OBJECTS[map.remove(cell)]
-	inventory[object.drop] += object.amount
-	hud.say("+%d %s" % [object.amount, Catalog.ITEMS[object.drop].label])
-	_burst(map.center_of(cell), Catalog.ITEMS[object.drop].color)
+	if map.data.can_mine(cell):
+		map.remove(cell)
+	else:
+		map.dig(cell)
+	inventory[work.drop] += work.amount
+	hud.say("+%d %s" % [work.amount, Catalog.ITEMS[work.drop].label])
+	_burst(map.center_of(cell), Catalog.ITEMS[work.drop].color)
 	stop_mining()
 
 
@@ -155,6 +165,15 @@ func stop_mining() -> void:
 	_mining_cell = Vector2i.MAX
 	_mining_time = 0.0
 	player.using = false
+
+
+## The Catalog row with the time and drop for mining a cell; empty if there is nothing to mine.
+func _work_at(cell: Vector2i) -> Dictionary:
+	if map.data.can_mine(cell):
+		return Catalog.OBJECTS[map.data.objects[cell]]
+	if map.data.can_dig(cell):
+		return Catalog.DIGGABLE[map.data.ground[cell]]
+	return {}
 
 
 func _select_next(step: int) -> void:
@@ -165,7 +184,10 @@ func _select_next(step: int) -> void:
 func _update_mining(delta: float) -> void:
 	var mouse := get_global_mouse_position()
 	var cell := map.mining_target(mouse)
-	if Input.is_action_pressed("mine") and not _travelling:
+	if Input.is_action_just_pressed("mine"):
+		_digging = map.data.can_dig(cell)
+	if (Input.is_action_pressed("mine") and not _travelling
+			and (_digging or not map.data.can_dig(cell))):
 		mine(cell, delta)
 	elif player.using:
 		stop_mining()
@@ -173,10 +195,11 @@ func _update_mining(delta: float) -> void:
 	var minable := map.data.can_mine(cell)
 	if not minable:
 		cell = map.cell_at(mouse)
-	marker.visible = not _travelling and (minable or can_place(cell))
+	var diggable := map.data.can_dig(cell) and in_reach(cell)
+	marker.visible = not _travelling and (minable or diggable or can_place(cell))
 	var progress := 0.0
 	if cell == _mining_cell:
-		progress = _mining_time / Catalog.OBJECTS[map.data.objects[cell]].seconds
+		progress = _mining_time / _work_at(cell).seconds
 	marker.show_at(map.center_of(cell), in_reach(cell), progress)
 
 

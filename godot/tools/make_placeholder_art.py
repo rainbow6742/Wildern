@@ -71,6 +71,7 @@ SAND = (222, 201, 134)
 WATER = (54, 140, 200)
 STONE = (126, 130, 137)
 WOOD = (142, 96, 52)
+DIRT = (125, 83, 48)
 PLANKS = (190, 142, 82)
 FLOOR = (74, 68, 72)
 ORES = {"coal": (38, 39, 43), "copper": (214, 120, 66), "iron": (226, 184, 152)}
@@ -98,8 +99,8 @@ def ragged_edges(img, mask, rng, color, lip, depth):
 
 
 def ground():
-    """Columns: grass x4, cave floor x3."""
-    sheet = Img(16 * 7, 16)
+    """Columns: grass x4, cave floor x3, dirt x2, dug up cave floor x2."""
+    sheet = Img(16 * 11, 16)
     for i in range(4):
         rng = random.Random(i)
         tile = speckled(rng, GRASS, 10)
@@ -114,6 +115,15 @@ def ground():
         for _ in range(i):
             tile.rect(rng.randrange(13), rng.randrange(13), 3, 2, shade(FLOOR, 12))
         sheet.paste(tile, (4 + i) * 16, 0)
+    for first, color in ((7, shade(DIRT, -24)), (9, shade(FLOOR, -22))):
+        for i in range(2):
+            rng = random.Random(60 + first + i)
+            tile = speckled(rng, color, 22, 8)
+            for _ in range(2 + i * 2):
+                x, y = rng.randrange(13), rng.randrange(13)
+                tile.rect(x, y, 3, 2, shade(color, -14))
+                tile.rect(x, y, 2, 1, shade(color, 14))
+            sheet.paste(tile, (first + i) * 16, 0)
     sheet.save("ground.png")
 
 
@@ -148,8 +158,8 @@ def block(top, front, rng):
 
 
 def blocks():
-    """Columns: stone, coal, copper, iron, planks, wood, bedrock, ladder."""
-    sheet = Img(16 * 8, 28)
+    """Columns: stone, coal, copper, iron, planks, wood, bedrock, ladder, dirt, sand."""
+    sheet = Img(16 * 10, 28)
 
     def stone(seed, color=STONE):
         img = block(color, shade(color, -34), random.Random(seed))
@@ -185,6 +195,12 @@ def blocks():
         ladder.rect(5, y, 6, 2, PLANKS)
     ladder.outline(NIGHT)
     sheet.paste(ladder, 112, 0)
+    for col, color in ((8, DIRT), (9, SAND)):
+        img = block(color, shade(color, -34), random.Random(col))
+        # A rim, or the top would blend into ground of the same color.
+        for x, y, w, h in ((0, 0, 16, 1), (0, 0, 1, 16), (15, 0, 1, 16)):
+            img.rect(x, y, w, h, shade(color, -40))
+        sheet.paste(img, col * 16, 0)
     sheet.save("blocks.png")
 
 
@@ -270,8 +286,8 @@ def decor():
 
 
 def items():
-    """16x16 icons. Columns: wood, stone, coal, copper, iron, planks, torch."""
-    sheet = Img(16 * 7, 16)
+    """16x16 icons. Columns: wood, stone, coal, copper, iron, planks, torch, dirt, sand."""
+    sheet = Img(16 * 9, 16)
     icons = []
     wood = Img(16, 16)
     wood.rect(2, 5, 11, 7, WOOD)
@@ -279,13 +295,16 @@ def items():
     wood.rect(11, 5, 3, 7, (214, 172, 112))
     wood.dot(12, 8, WOOD)
     icons.append(wood)
-    for color in (STONE, *ORES.values()):
+
+    def lump_icon(color):
         lump = Img(16, 16)
         lump.rect(3, 6, 10, 7, color)
         lump.rect(5, 4, 6, 9, color)
         lump.rect(5, 5, 4, 2, shade(color, 34))
         lump.rect(4, 11, 9, 2, shade(color, -26))
-        icons.append(lump)
+        return lump
+
+    icons.extend(lump_icon(color) for color in (STONE, *ORES.values()))
     planks = Img(16, 16)
     for y in (3, 7, 11):
         planks.rect(2, y, 12, 3, PLANKS)
@@ -296,6 +315,7 @@ def items():
     small_torch.rect(6, 3, 4, 4, (244, 140, 48))
     small_torch.rect(7, 2, 2, 4, (255, 214, 92))
     icons.append(small_torch)
+    icons.extend(lump_icon(color) for color in (DIRT, SAND))
     for i, icon in enumerate(icons):
         icon.outline(NIGHT)
         sheet.paste(icon, i * 16, 0)
