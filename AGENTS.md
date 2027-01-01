@@ -24,8 +24,8 @@ Run `make test` after every change in `topdown/`.
 `World`. Each level is a `MapData`. `View` draws them again from the data in every frame, so
 changing the data is enough to change the picture.
 
-- `catalog.py`, `map_data.py`, `map_generator.py`, `world.py`, `player.py` and `game.py` do not
-  import pygame. That keeps them testable, and saving will build on it.
+- `catalog.py`, `map_data.py`, `map_generator.py`, `world.py`, `player.py`, `mobs.py` and
+  `game.py` do not import pygame. That keeps them testable, and saving will build on it.
 - The same seed must give the same levels. In the generator use a seeded `random.Random`,
   never the functions of `random` itself.
 - Level 0 is the island, and the caves below it go on without end. All levels have the same

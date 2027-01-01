@@ -27,6 +27,7 @@ SEEDS = range(1, 31)
 def game():
     """On an empty field, so that nothing is in the way; the cave mouth stays far off."""
     game = Game(7)
+    game.peaceful = True
     for cell in [c for c in game.level.objects if math.dist(c, game.level.spawn) < 8]:
         del game.level.objects[cell]
     return game
@@ -157,12 +158,208 @@ def test_blocks_stop_the_player_until_mined(game):
     assert game.player.x > x + 40
 
 
-def test_water_stops_the_player(game):
-    game.level.ground[near(game, 1, 0)] = "water"
+# Swimming
+
+@pytest.fixture
+def lake(game):
+    """Six cells of water to the right of the player, with a shore behind it."""
+    x, y = game.player.cell
+    for i in range(1, 7):
+        for j in range(-2, 3):
+            game.level.ground[x + i, y + j] = "water"
+    return game
+
+
+def test_swimming_across(lake):
+    far = near(lake, 7, 0)
+    run(lake, 0.3, direction=(1, 0), jump=False)
+    assert lake.player.swimming and lake.player.z < 0
+    run(lake, 3, direction=(1, 0), jump=True)
+    assert lake.player.cell[0] >= far[0] and not lake.player.swimming
+    assert lake.player.health == 100 and not lake.flat
+
+
+def test_space_floats_and_without_it_one_sinks(lake):
+    run(lake, 0.4, direction=(1, 0))
+    run(lake, 5)
+    assert lake.player.z == -3 and lake.player.under_water
+    run(lake, 1.5, jump=True)
+    assert lake.player.z == 0 and not lake.player.under_water and not lake.player.airborne
+
+
+def test_drowning(lake):
+    start = lake.level.spawn
+    run(lake, 0.4, direction=(1, 0))
+    run(lake, 10)
+    assert 0 < lake.player.breath < 15 and lake.player.health == 100
+    run(lake, 1.5, jump=True)
+    run(lake, 3, jump=True)
+    assert lake.player.breath == 15
+    run(lake, 20)
+    assert 0 < lake.player.health < 100
+    run(lake, 15)
+    assert lake.player.cell == start and lake.player.breath == 15
+
+
+def test_under_water_there_is_no_way_onto_land_or_into_holes(lake):
+    hole = near(lake, 0, 0)
+    run(lake, 0.4, direction=(1, 0))
+    run(lake, 4)
+    lake.level.dug[hole] = 3
+    run(lake, 1, direction=(-1, 0))
+    assert lake.player.swimming
+    lake.player.stand_on(lake.level, hole)
+    run(lake, 1, direction=(1, 0))
+    assert lake.player.cell == hole, "the lake does not run into the hole either"
+
+
+def test_water_breaks_a_fall(lake):
+    lake.player.stand_on(lake.level, near(lake, 2, 0))
+    lake.player.z = 9
+    run(lake, 1.5)
+    assert lake.player.swimming and lake.player.health == 100
+
+
+# Mobs
+
+def test_slimes_by_day_and_monsters_by_night():
+    for time, kinds in ((60, {"slime"}), (260, {"zombie", "skeleton"})):
+        game = Game(7)
+        game.time = time
+        game.player.health = 100
+        for _ in range(round(40 / 0.05)):
+            game.player.health = 100
+            game.time = time
+            game.update(0.05, Controls())
+            seen = {mob.kind for mob in game.mobs.all}
+            assert seen <= kinds
+        assert seen == kinds
+    game.time = 60
+    game.update(STEP, Controls())
+    assert not game.mobs.all, "they go when the sun comes up"
+
+
+@pytest.mark.parametrize("kind, damage", [("slime", 8), ("zombie", 10)])
+def test_mobs_come_and_hurt(game, kind, damage):
+    game.peaceful = False
+    game.time = 60 if kind == "slime" else 260
+    mob = game.mobs.add(game.level, kind, near(game, 4, 0))
+    for _ in range(600):
+        game.update(STEP, Controls())
+        if game.player.health < 100:
+            break
+    assert game.player.health == pytest.approx(100 - damage, abs=0.1)
     x = game.player.x
-    run(game, 1, direction=(1, 0))
-    assert game.player.x < x + 8
-    assert game.level.work_at(near(game, 1, 0)) is None
+    run(game, 0.3)
+    assert game.player.x != x, "the hit pushes the player away"
+    assert mob in game.mobs.all
+
+
+def test_zombies_get_over_a_block(game):
+    game.peaceful = False
+    game.time = 260
+    for y in range(-3, 4):
+        game.level.put(near(game, 2, y), "stone")
+    game.mobs.add(game.level, "zombie", near(game, 5, 0))
+    run(game, 8)
+    assert game.player.health < 100
+
+
+def test_skeletons_shoot_but_not_through_blocks(game):
+    game.peaceful = False
+    game.time = 260
+    cell = near(game, 5, 0)
+    game.mobs.add(game.level, "skeleton", cell)
+    run(game, 4)
+    hurt = game.player.health
+    assert hurt < 95
+    game.mobs.all.clear()
+    game.mobs.arrows.clear()
+    game.player.stand_on(game.level, game.level.spawn)
+    game.player.health = 100
+    for x in (-1, 0, 1):
+        for y in (-1, 0, 1):
+            if x or y:
+                for _ in range(3):
+                    game.level.put(near(game, x, y), "stone")
+    game.mobs.add(game.level, "skeleton", cell)
+    run(game, 5)
+    assert game.player.health == 100
+
+
+def test_hitting_mobs(game):
+    game.peaceful = False
+    mob = game.mobs.add(game.level, "slime", near(game, 1, 0))
+    game.update(STEP, Controls(attack=True))
+    assert mob.health == 2 and mob.push[0] > 0
+    game.update(STEP, Controls(attack=True))
+    assert mob.health == 2, "there is a pause between two hits"
+    run(game, 0.05)
+    # With the mouse: that does not dig up the ground behind it.
+    at = mob.x, mob.y - 5 - mob.z * 12
+    game._attack_wait = 0
+    game.update(STEP, Controls(mouse=at, mine=True, mine_started=True))
+    assert mob.health == 1
+    run(game, 0.3, mouse=at, mine=True)
+    assert not game.level.dug
+    run(game, 1.5, attack=True)
+    assert mob not in game.mobs.all
+
+
+def test_mobs_fall_into_holes(game):
+    game.peaceful = False
+    cell = near(game, 3, 0)
+    game.level.dug[cell] = 4
+    game.mobs.add(game.level, "slime", cell)
+    run(game, 0.5)
+    assert not game.mobs.all
+
+
+# Farming
+
+@pytest.mark.parametrize("plant", ["lettuce", "tomato"])
+def test_growing_and_eating(game, plant):
+    cell, seeds = near(game, 1, 1), plant + "_seeds"
+    game.level.ground[cell] = "grass"
+    game.level.decor.pop(cell, None)
+    game.selected = seeds
+    assert game.place(cell) and not game.place(cell)
+    assert game.inventory[seeds] == 2
+    game.mine(cell, 9.0)
+    assert game.inventory[seeds] == 3 and not game.inventory[plant], "too early gives only seeds"
+    game.mine(cell, 9.0)
+    assert game.place(cell), "also grows on dirt"
+    run(game, 60)
+    assert 0.4 < game.level.ripeness(cell) < 0.6
+    game.level.grow(70)
+    game.mine(cell, 9.0)
+    assert game.inventory[seeds] == 4 and game.inventory[plant] == 2
+    assert not game.level.crops
+    assert not game.eat(), "not hurt"
+    game.player.health = 50
+    assert game.eat() and game.player.health >= 60
+    assert game.inventory[plant] == 1
+
+
+def test_plants_need_soil_and_sky(game):
+    game.selected = "tomato_seeds"
+    cell = near(game, 1, 1)
+    for ground in ("sand", "water"):
+        game.level.ground[cell] = ground
+        assert not game.place(cell)
+    game.level.ground[cell] = "grass"
+    game.level.dug[cell] = 2
+    assert not game.place(cell), "that is stone"
+    dig_down(game)
+    assert not any(game.can_place(near(game, x, y)) for x in (-1, 0, 1) for y in (-1, 1))
+
+
+def test_wild_plants_give_seeds(game):
+    cell = near(game, 1, 1)
+    game.level.ground[cell] = "grass"
+    game.level.decor[cell] = 2
+    game.mine(cell, 9.0)
+    assert game.inventory["lettuce_seeds"] == 4 and game.inventory["dirt"] == 1
 
 
 # Mining with the mouse
@@ -626,6 +823,7 @@ def test_playing_with_mouse_and_keyboard(monkeypatch):
     send(pygame.KEYDOWN, key=pygame.K_RETURN, scancode=pygame.KSCAN_RETURN)
     game = app.game
     assert game, "Enter starts the game"
+    game.peaceful = True
 
     x = game.player.x
     key(pygame.KSCAN_D)
@@ -649,6 +847,9 @@ def test_playing_with_mouse_and_keyboard(monkeypatch):
     assert game.selected == "torch"
     send(pygame.MOUSEWHEEL, x=0, y=-1)
     assert game.selected == "dirt"
+    key(pygame.KSCAN_0)
+    assert game.selected == "lettuce_seeds"
+    key(pygame.KSCAN_8)
     send(pygame.MOUSEWHEEL, x=0, y=1)
     cell = near(game, 1, 1)
     game.level.objects.pop(cell, None)

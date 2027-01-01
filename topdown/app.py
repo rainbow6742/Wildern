@@ -115,7 +115,9 @@ class App:
             self._keys.add(event.scancode)
             if event.scancode == pygame.KSCAN_E:
                 game.travel()
-            elif pygame.KSCAN_1 <= event.scancode <= pygame.KSCAN_9:
+            elif event.scancode == pygame.KSCAN_R:
+                game.eat()
+            elif pygame.KSCAN_1 <= event.scancode <= pygame.KSCAN_0:  # 0 comes after 9
                 game.select(event.scancode - pygame.KSCAN_1)
         elif event.type == pygame.KEYUP:
             self._keys.discard(event.scancode)
@@ -133,7 +135,8 @@ class App:
         direction = sum(x for x, _ in held), sum(y for _, y in held)
         arrivals = self.game.arrivals
         self.game.update(delta, Controls(direction, self._mouse_in_level(),
-                                         pygame.KSCAN_SPACE in self._keys, self._mining,
+                                         pygame.KSCAN_SPACE in self._keys,
+                                         pygame.KSCAN_F in self._keys, self._mining,
                                          self._mining_started))
         self._mining_started = False
         # Glides after the player, but is there at once after travelling.

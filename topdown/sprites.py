@@ -16,7 +16,8 @@ HOLE = (14, 12, 20)
 # The part of a picture that is seen from straight above: the crown of a tree, or the 16x16
 # top of a block. What is not listed is as high as a block.
 CROWN = (0, 0, 32, 35)
-TOPS = {"torch": (0, 6, 16, 12), "cave_mouth": (0, 0, 48, 40), "ladder": (0, 0, 16, 16)}
+TOPS = {"torch": (0, 6, 16, 12), "cave_mouth": (0, 0, 48, 40), "ladder": (0, 0, 16, 16),
+        "lettuce_crop": (0, 12, 16, 16), "tomato_crop": (0, 10, 16, 16)}
 # Quarter turns from facing down, counterclockwise.
 TURNS = {(0, 1): 0, (1, 0): 1, (0, -1): 2, (-1, 0): 3}
 
@@ -30,7 +31,7 @@ class Sprites:
 
     def __init__(self):
         sheets = {name: sheet(name) for name in
-                  ("ground", "sand", "water", "decor", "items", "player", "player_above")
+                  ("ground", "sand", "water", "decor", "items")
                   + tuple({row["sheet"] for row in OBJECTS.values()})}
         self._ground, self._sand, self._water = (
             sheets[name] for name in ("ground", "sand", "water"))
@@ -47,19 +48,10 @@ class Sprites:
                             for frame in frames] for name, frames in self.objects.items()}
         self.faded = {name: _fade(frames[0]) for name, frames in self.objects.items()}
         self.faded_tops = {name: _fade(self.tops[name][0]) for name in filter(is_tree, OBJECTS)}
-        self._player = {}
-        for motion, (first, count, _) in MOTIONS.items():
-            for row, view in enumerate(VIEWS):
-                frames = [_cut(sheets["player"], (first + i) * 32, row * 32, 32, 32)
-                          for i in range(count)]
-                self._player[motion, view, False] = frames
-                self._player[motion, view, True] = [
-                    pygame.transform.flip(frame, True, False) for frame in frames]
-        self._player_above = {
-            (motion, facing): [pygame.transform.rotate(
-                _cut(sheets["player_above"], (first + i) * 32, 0, 32, 32), turns * 90)
-                for i in range(count)]
-            for motion, (first, count, _) in MOTIONS.items() for facing, turns in TURNS.items()}
+        self._people = {kind: _people(sheet(kind), sheet(f"{kind}_above"))
+                        for kind in ("player", "zombie", "skeleton")}
+        slime = sheet("slime")
+        self._slime = [_cut(slime, i * 16, 0) for i in range(2)]
         self._tiles = {}
 
     def ground(self, level, cell, time, from_above=False):
@@ -87,14 +79,18 @@ class Sprites:
             self._tiles[key] = tile
         return self._tiles[key]
 
-    def player(self, player, from_above=False):
-        x, y = player.facing
+    def body(self, body, from_above=False):
+        """The player or a mob, as they are now."""
+        kind = getattr(body, "kind", "player")
+        if kind == "slime":
+            return self._slime[body.airborne]
+        people, (x, y) = self._people[kind], body.facing
         if from_above:
-            frames = self._player_above[player.motion, player.facing]
+            frames = people[body.motion, body.facing]
         else:
             view = "side" if x else "up" if y < 0 else "down"
-            frames = self._player[player.motion, view, x < 0]
-        return frames[int(player.clock * MOTIONS[player.motion][2]) % len(frames)]
+            frames = people[body.motion, view, x < 0]
+        return frames[int(body.clock * MOTIONS[body.motion][2]) % len(frames)]
 
     def _tile(self, surface, column, row):
         key = surface, column, row
@@ -121,6 +117,21 @@ class Sprites:
             # The deeper, the darker.
             tile.fill([255 - 22 * row] * 3, special_flags=pygame.BLEND_RGB_MULT)
         return tile
+
+
+def _people(tilted, above):
+    """Pictures of someone: by motion, view and mirrored, and by motion and facing from above."""
+    people = {}
+    for motion, (first, count, _) in MOTIONS.items():
+        for row, view in enumerate(VIEWS):
+            frames = [_cut(tilted, (first + i) * 32, row * 32, 32, 32) for i in range(count)]
+            people[motion, view, False] = frames
+            people[motion, view, True] = [
+                pygame.transform.flip(frame, True, False) for frame in frames]
+        for facing, turns in TURNS.items():
+            people[motion, facing] = [pygame.transform.rotate(
+                _cut(above, (first + i) * 32, 0, 32, 32), turns * 90) for i in range(count)]
+    return people
 
 
 def _fade(picture):

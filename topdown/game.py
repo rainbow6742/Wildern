@@ -1,11 +1,13 @@
 """The rules of the game: turns input into mining, digging, placing and travelling. Draws
 nothing and needs no window, so the tests can play it."""
 import math
+import random
 from dataclasses import dataclass
 
 from topdown.catalog import BLOCK_HEIGHT, ITEMS, OBJECTS, STARTER_ITEMS, TILE, is_tree
 from topdown.map_data import BODY_HEIGHT, MAX_HEIGHT, cells_around
-from topdown.player import FALL_DAMAGE, SAFE_FALL, Player
+from topdown.mobs import Mobs
+from topdown.player import BREATH_SECONDS, FALL_DAMAGE, MAX_HEALTH, SAFE_FALL, Player
 from topdown.world import World
 
 REACH = 2.6 * TILE
@@ -13,6 +15,8 @@ DAY_SECONDS = 240.0
 CYCLE_SECONDS = 480.0
 FADE_OUT, FADE_IN = 0.2, 0.25
 FLATTEN_SECONDS = 0.25
+ATTACK_SECONDS = 0.35
+KNOCK = 150.0  # Pixels per second
 RESPAWN_HEALTH = 60.0
 
 
@@ -21,7 +25,8 @@ class Controls:
     """What the player holds down in one frame."""
     direction: tuple = (0, 0)
     mouse: tuple = (0.0, 0.0)  # In the level, in pixels
-    jump: bool = False
+    jump: bool = False  # Or swim up
+    attack: bool = False
     mine: bool = False
     mine_started: bool = False  # Only in the frame in which the button goes down
 
@@ -60,6 +65,11 @@ class Game:
         # too long after felling a tree would dig up the ground below.
         self._digging = False
         self._deeper = None  # Cell to dig deeper than the player stands, see _may_dig()
+        # Not the same numbers as for the maps.
+        self.mobs = Mobs(random.Random(seed + 500))
+        self.peaceful = False
+        self._attack_wait = 0.0
+        self._fighting = False  # Whether the mouse button went down on a mob
         self.player.stand_on(self.level, self.level.spawn)
 
     @property
@@ -90,13 +100,89 @@ class Game:
         self.curtain = max(0.0, self.curtain - delta / FADE_IN)
         if controls.jump:
             self.player.jump(self.level)
-        self.player.update(self.level, controls.direction, delta)
+        self.player.update(self.level, controls.direction, delta, controls.jump)
+        self.player.breathe(delta)
+        self.world.level(0).grow(delta)
+        self._update_attack(delta, controls)
         self._update_mining(delta, controls)
         self._update_angle()
         if not self.player.airborne and self._over_hole():
             self.fall()
         elif self.player.fallen:
             self._land_hard()
+        if self.depth == 0 and not self.peaceful and not self.travelling:
+            self._update_mobs(delta)
+        if not self.player.health and not self.travelling:
+            self.die()
+
+    @property
+    def is_night(self):
+        """From when it is rather dark until it is rather light."""
+        return DAY_SECONDS + 12 < self.time % CYCLE_SECONDS < CYCLE_SECONDS - 12
+
+    def _update_mobs(self, delta):
+        player = self.player
+        hits, gone = self.mobs.update(self.level, player, self.is_night, delta)
+        for mob in gone:
+            self.bursts.append(Burst(mob.x, mob.y, (200, 200, 200)))
+        for damage, x, y in hits:
+            if player.hurt_left:
+                continue  # A moment to get away
+            player.hurt(damage)
+            _knock(player, x, y)
+            self.say(f"Ouch! -{damage} health")
+
+    def _update_attack(self, delta, controls):
+        """F hits the closest mob, a click the one below the mouse."""
+        self._attack_wait = max(0.0, self._attack_wait - delta)
+        near = self._mobs_in_reach()
+        if controls.mine_started:
+            self._fighting = self.mob_at(controls.mouse) in near
+        if not controls.mine:
+            self._fighting = False
+        if near and not self._attack_wait and (controls.attack or self._fighting):
+            self.attack(min(near, key=lambda mob: math.dist(
+                (mob.x, mob.y), (self.player.x, self.player.y))))
+
+    def _mobs_in_reach(self):
+        player = self.player
+        return [mob for mob in self.mobs.all if self.depth == 0 and abs(mob.z - player.z) < 2.5
+                and math.dist((mob.x, mob.y), (player.x, player.y)) < REACH]
+
+    def mob_at(self, at):
+        """The mob whose picture is at a position, or None."""
+        for mob in self.mobs.all if self.depth == 0 else ():
+            high = 10 if mob.kind == "slime" else 24
+            x, y = at[0] - mob.x, mob.y - at[1]
+            if not self.flat:
+                y -= max(0, mob.z) * BLOCK_HEIGHT
+            if abs(x) < 9 and (-9 < y < 12 if self.flat else -4 < y < high):
+                return mob
+        return None
+
+    def attack(self, mob):
+        self._attack_wait = ATTACK_SECONDS
+        self.player.face_towards(mob.x, mob.y)
+        mob.hurt(1)
+        _knock(mob, self.player.x, self.player.y)
+        if not mob.health:
+            self.mobs.all.remove(mob)
+            self.bursts.append(Burst(mob.x, mob.y, (190, 60, 60)))
+
+    def eat(self):
+        """Eats the selected vegetable, or else any."""
+        food = [item for item in (self.selected, *ITEMS)
+                if "heals" in ITEMS[item] and self.inventory[item]]
+        if not food or self.travelling:
+            return False
+        if self.player.health >= MAX_HEALTH:
+            self.say("You are not hurt")
+            return False
+        self.inventory[food[0]] -= 1
+        healed = ITEMS[food[0]]["heals"]
+        self.player.health = min(MAX_HEALTH, self.player.health + healed)
+        self.say(f"+{healed} health")
+        return True
 
     def _land_hard(self):
         """Falling too far hurts, and can be the end."""
@@ -106,8 +192,6 @@ class Game:
             return
         self.player.hurt(damage)
         self.say(f"Ouch! -{round(damage)} health")
-        if not self.player.health:
-            self.die()
 
     def die(self):
         """Back to the start, without the things that were carried."""
@@ -120,6 +204,9 @@ class Game:
             self._arrive(0, cell)
             self.player.health = RESPAWN_HEALTH
             self.player.hurt_left = 0.0
+            self.player.breath = BREATH_SECONDS
+            self.mobs.all.clear()
+            self.mobs.arrows.clear()
             self.say("You died and lost your items")
 
         self._leave(arrive)
@@ -265,7 +352,7 @@ class Game:
         self.player.using = True
         self.player.face_towards(x, y)
         self._mining_time += delta
-        seconds, item, amount = work
+        seconds, items = work
         if self._mining_time < seconds:
             return
         if level.can_mine(cell, bridge):
@@ -273,9 +360,10 @@ class Game:
         else:
             level.dig(cell)
             self.flat = True
-        self.inventory[item] += amount
-        self.say(f"+{amount} {ITEMS[item]['label']}")
-        self.bursts.append(Burst(x, y, ITEMS[item]["color"]))
+        for item, amount in items.items():
+            self.inventory[item] += amount
+        self.say("  ".join(f"+{n} {ITEMS[item]['label']}" for item, n in items.items()))
+        self.bursts.append(Burst(x, y, ITEMS[next(iter(items))]["color"]))
         self.stop_mining()
 
     def stop_mining(self):
@@ -292,6 +380,8 @@ class Game:
         """Whether the selected item can go on the ground of a cell, or at a height."""
         name = ITEMS[self.selected].get("places")
         if not name or not self.inventory[self.selected] or not self.in_reach(cell):
+            return False
+        if "ripe" in OBJECTS[name] and not (bridge is None and self.level.can_plant(cell)):
             return False
         solid, level = "body" in OBJECTS[name], self.level
         if bridge is None:
@@ -340,7 +430,7 @@ class Game:
             self._deeper = cell
             if level.dug.get(cell, 0) < self.player.layer:
                 self._deeper = None
-        if controls.mine and (not on_ground or self._may_dig(cell)):
+        if controls.mine and not self._fighting and (not on_ground or self._may_dig(cell)):
             self.mine(cell, delta, bridge)
         elif self.player.using:
             self.stop_mining()
@@ -353,6 +443,12 @@ class Game:
         elif level.can_mine(cell, bridge) or (
                 level.can_dig(cell) and self.in_reach(cell) or self.can_place(cell)):
             self.target = cell, bridge
+
+
+def _knock(body, x, y):
+    """Pushes someone away from a position."""
+    away = math.dist((body.x, body.y), (x, y)) or 1.0
+    body.push = (body.x - x) / away * KNOCK, (body.y - y) / away * KNOCK
 
 
 def cell_at(at):

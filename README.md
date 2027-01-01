@@ -4,7 +4,7 @@ A 2D survival game seen from above: explore an island, chop trees, mine, build, 
 ore in the caves, by day and by night. Every spot can be dug for ever: below each cave is
 another one.
 
-It is an early version. Crafting, saving, food, mobs, weather and music are still to come.
+It is an early version. Crafting, saving, hunger, more mobs, weather and music are still to come.
 
 ## Download
 
@@ -18,10 +18,12 @@ it again to update.
 | Key | Action |
 | --- | --- |
 | WASD or arrows | Move |
-| Space | Jump |
+| Space | Jump; in water: swim up |
+| F, or left mouse on a mob | Hit |
+| R | Eat a vegetable |
 | Left mouse (hold) | Chop, mine, or dig up the ground |
 | Right mouse | Place the selected item, also on top of blocks |
-| 1-9 or mouse wheel | Select an item |
+| 1-9, 0 or mouse wheel | Select an item |
 | E | Enter the cave, or climb a ladder |
 | F4 | Fullscreen |
 
@@ -40,6 +42,14 @@ in.
 
 You have 100 health, which slowly comes back. Falling more than three blocks hurts, and a jump
 off the highest stack is deadly. If you die, you wake up where you started, without your items.
+
+Hold Space in the water to stay afloat, or you sink. Under water your breath lasts 15 seconds.
+
+Slimes hop about by day. At night zombies come after you and skeletons shoot arrows; blocks stop
+both. They are gone in the morning.
+
+Plant lettuce and tomato seeds on grass or dirt. They are ripe after two minutes, and give
+vegetables, which heal, and new seeds. Digging up wild flowers and tufts of grass gives seeds too.
 
 ## Development
 
