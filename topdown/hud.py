@@ -1,14 +1,18 @@
 """Hotbar, clock, messages and the hint above the hotbar. Positions are in picture pixels and
 drawn enlarged, so that texts are sharp."""
+import math
 from functools import lru_cache
 
 import pygame
 
 from topdown.catalog import ITEMS
 from topdown.game import CYCLE_SECONDS
+from topdown.player import MAX_HEALTH
 from topdown.view import SIZE
 
 SLOT = 20
+HEALTH_WIDTH = 50
+RED, DARK_RED = (214, 68, 62), (88, 36, 42)
 DARK, PANEL = (33, 31, 43), (69, 64, 82)
 YELLOW, CREAM, WHITE = (255, 219, 102), (255, 237, 178), (255, 255, 255)
 
@@ -35,6 +39,12 @@ class Hud:
             self.text(screen, str(i + 1), (x + 2, top + 1), 6, (190, 188, 196))
             if count:
                 self.text(screen, str(count), (x + SLOT - 2, top + SLOT - 9), 8, align=1)
+        health = game.player.health
+        self._box(screen, DARK, (left - 2, top - 11, HEALTH_WIDTH + 2, 8))
+        self._box(screen, DARK_RED, (left - 1, top - 10, HEALTH_WIDTH, 6))
+        self._box(screen, RED, (left - 1, top - 10, HEALTH_WIDTH * health / MAX_HEALTH, 6))
+        self.text(screen, str(math.ceil(health)), (left + HEALTH_WIDTH / 2 - 1, top - 11), 6,
+                  align=0.5)
         hint = game.portal_label()
         self.text(screen, f"E: {hint}" if hint else ITEMS[game.selected]["label"],
                   (SIZE[0] / 2, top - 15), 9, CREAM, 0.5)

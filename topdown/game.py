@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from topdown.catalog import BLOCK_HEIGHT, ITEMS, OBJECTS, STARTER_ITEMS, TILE, is_tree
 from topdown.map_data import BODY_HEIGHT, MAX_HEIGHT, cells_around
-from topdown.player import Player
+from topdown.player import FALL_DAMAGE, SAFE_FALL, Player
 from topdown.world import World
 
 REACH = 2.6 * TILE
@@ -13,6 +13,7 @@ DAY_SECONDS = 240.0
 CYCLE_SECONDS = 480.0
 FADE_OUT, FADE_IN = 0.2, 0.25
 FLATTEN_SECONDS = 0.25
+RESPAWN_HEALTH = 60.0
 
 
 @dataclass
@@ -49,6 +50,7 @@ class Game:
         self.curtain = 0.0  # How dark the screen is while travelling, from 0 to 1
         self.message, self.message_left = "", 0.0
         self.bursts = []
+        self.arrivals = 0  # Goes up whenever the player is suddenly somewhere else
         # (cell, height of a bridge or None) under the mouse, if something can be done there
         self.target = None
         self.target_is_new = False  # Whether the target is a bridge that is still to be built
@@ -93,6 +95,34 @@ class Game:
         self._update_angle()
         if not self.player.airborne and self._over_hole():
             self.fall()
+        elif self.player.fallen:
+            self._land_hard()
+
+    def _land_hard(self):
+        """Falling too far hurts, and can be the end."""
+        damage = max(0.0, self.player.fallen - SAFE_FALL) * FALL_DAMAGE
+        self.player.fallen = 0.0
+        if not damage:
+            return
+        self.player.hurt(damage)
+        self.say(f"Ouch! -{round(damage)} health")
+        if not self.player.health:
+            self.die()
+
+    def die(self):
+        """Back to the start, without the things that were carried."""
+        def arrive():
+            self.inventory = dict.fromkeys(self.inventory, 0)
+            island = self.world.level(0)
+            cell = island.spawn
+            if cell in island.objects or cell in island.dug or cell in island.bridges:
+                cell = island.free_cell_near(cell)
+            self._arrive(0, cell)
+            self.player.health = RESPAWN_HEALTH
+            self.player.hurt_left = 0.0
+            self.say("You died and lost your items")
+
+        self._leave(arrive)
 
     def _over_hole(self):
         """Whether the player is at the bottom of a hole, and not on a bridge over it."""
@@ -146,10 +176,14 @@ class Game:
     def fall(self):
         """Drops through the hole the player stands on, to the same cell one level down."""
         cell, depth = self.player.cell, self.depth + 1
+        fallen = self.player.fallen
 
         def arrive():
             self.world.land(depth, cell)
             self._arrive(depth, cell)
+            # From the ceiling to the floor of the cave is one more block. Digging through from
+            # the last layer stays safe, but falling in from the top of the hole does not.
+            self.player.fallen = fallen + 1 + self.player.layer
             self.say("You fell into a cave")
 
         self._leave(arrive)
@@ -160,6 +194,7 @@ class Game:
 
     def _arrive(self, depth, cell):
         self.depth = depth
+        self.arrivals += 1
         self.player.stand_on(self.level, cell)
         self.player.facing = (0, 1)
         self.bursts.clear()

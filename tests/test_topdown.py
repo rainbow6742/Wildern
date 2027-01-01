@@ -46,6 +46,18 @@ def dig_through(game, cell):
         game.mine(cell, 9.0)
 
 
+def dig_down(game):
+    """Digs below the player with the mouse until they are in the cave below."""
+    depth, at = game.depth, center_of(game.player.cell)
+    game.update(STEP, Controls(mouse=at, mine=True, mine_started=True))
+    for _ in range(600):
+        game.update(STEP, Controls(mouse=at, mine=not game.travelling))
+        if game.travelling:
+            break
+    run(game, 1)
+    assert game.depth == depth + 1
+
+
 # Tables
 
 def test_objects_lie_inside_their_sheets_and_drop_items():
@@ -221,8 +233,8 @@ def test_digging_is_flat_until_landing_in_a_cave(game):
 def test_one_spot_can_be_dug_for_ever(game):
     cell = game.player.cell
     for depth in range(1, 8):
-        dig_through(game, cell)
-        run(game, 1)
+        dig_down(game)
+        assert game.player.health == 100, "digging down is safe"
         assert game.depth == depth and game.player.cell == cell
     # And all the way back up, by the ladders that were left at every landing.
     for depth in range(6, -1, -1):
@@ -475,6 +487,66 @@ def test_a_bridge_carries_over_a_hole(game):
     game.mine(cell, 9.0, 0)
     run(game, 2)
     assert game.depth == 1
+
+
+def drop(game, blocks):
+    """Falls on flat ground, and returns the health that it took."""
+    game.player.stand_on(game.level, game.player.cell)
+    game.player.z = blocks
+    game.player.health = 100
+    run(game, 0.8)
+    assert game.player.z == 0
+    return 100 - game.player.health
+
+
+def test_falling_too_far_hurts(game):
+    run(game, 1, jump=True)
+    assert drop(game, 3) == 0
+    assert drop(game, 4) == pytest.approx(25, abs=1)
+    assert drop(game, 6) == pytest.approx(75, abs=1)
+    before = game.player.health
+    run(game, 10)
+    assert game.player.health == pytest.approx(before + 10, abs=0.1)
+    run(game, 90)
+    assert game.player.health == 100
+
+
+def test_jumping_off_the_highest_stack_is_deadly(game):
+    start = game.level.spawn
+    x, y = near(game, 3, 0)
+    for _ in range(6):
+        game.level.put((x, y), "stone")
+    game.player.stand_on(game.level, (x, y))
+    assert game.player.z == 6
+    run(game, 0.3, direction=(1, 0), jump=True)
+    for _ in range(60):
+        game.update(STEP, Controls())
+        if game.travelling:
+            break
+    assert game.travelling and game.player.health == 0
+    run(game, 0.5)
+    assert game.player.cell == start and game.depth == 0
+    assert game.player.health == pytest.approx(60, abs=1)
+    assert not any(game.inventory.values())
+
+
+def test_dying_in_a_cave_leads_back_to_the_island(game):
+    spawn = game.level.spawn
+    dig_down(game)
+    game.player.hurt(90)
+    game.player.z = 5
+    run(game, 1.5)
+    assert game.depth == 0 and game.player.cell != spawn, "not into the hole at the start"
+    assert game.player.health == pytest.approx(60, abs=2)
+
+
+def test_falling_in_from_the_top_of_a_hole_hurts(game):
+    hole = near(game, 1, 0)
+    dig_through(game, hole)
+    run(game, 0.25, direction=(1, 0))
+    run(game, 1.5)
+    assert game.depth == 1
+    assert game.player.health == pytest.approx(50, abs=2)
 
 
 def test_clicks_go_to_the_block_in_front(game):

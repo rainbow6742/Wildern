@@ -133,7 +133,7 @@ class View:
         x, y = round(player.x) - left, round(player.y) - top
         if player.airborne:
             _draw_shadow(canvas, x, y - round(max(0, player.ground) * BLOCK_HEIGHT))
-        canvas.blit(self.sprites.player(player),
+        canvas.blit(_reddened(self.sprites.player(player), player),
                     (x - 16, y - 28 - round(max(0, player.z) * BLOCK_HEIGHT)))
 
     def _draw_flat(self, canvas, level, camera, time, player):
@@ -173,7 +173,7 @@ class View:
             if not crowns:
                 self._draw_bridges_flat(canvas, level, camera, time, player, False)
                 x, y = round(player.x) - left, round(player.y) - 2 - top
-                picture = sprites.player(player, True)
+                picture = _reddened(sprites.player(player, True), player)
                 if player.airborne:
                     # Closer to the eye, so bigger.
                     _draw_shadow(canvas, x + 2, y + 3)
@@ -271,6 +271,15 @@ def _draw_walls(canvas, level, cell, x, y):
             else:
                 top = y + start if dy < 0 else y + TILE - start - width
                 canvas.fill(color, (x, top, TILE, width))
+
+
+def _reddened(picture, player):
+    """Flashes when the player is hurt."""
+    if int(player.hurt_left * 10) % 2 == 0:
+        return picture
+    picture = picture.copy()
+    picture.fill((255, 90, 80), special_flags=pygame.BLEND_RGB_MULT)
+    return picture
 
 
 def _draw_shadow(canvas, x, y):

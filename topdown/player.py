@@ -10,6 +10,11 @@ FEET_RADIUS = 5.0
 GRAVITY = 48.0  # Blocks per second, per second
 JUMP_HEIGHT = 1.5
 JUMP_SPEED = math.sqrt(2 * GRAVITY * JUMP_HEIGHT)
+MAX_HEALTH = 100.0
+HEALING = 1.0  # Health per second
+SAFE_FALL = 3.0  # Blocks; a jump from a stack of one is still safe
+FALL_DAMAGE = 25.0  # Health per block after that
+HURT_SECONDS = 0.5
 FEET_UP = 2.0  # The feet are a circle, this far above the position
 
 
@@ -20,6 +25,10 @@ class Player:
         self.z = 0.0  # Height of the feet; everything higher is a wall
         self.ground = 0  # Height of what is below the feet
         self.rise = 0.0  # Speed upwards
+        self.peak = 0.0  # Highest point since the feet left the ground
+        self.fallen = 0.0  # Blocks fallen to where the feet just landed; the game resets it
+        self.health = MAX_HEALTH
+        self.hurt_left = 0.0  # Seconds that the player still shows being hurt
         self.using = False  # Set while working on a block: stands still and swings the tool
         self.moving = False
         self.clock = 0.0  # Seconds in the current animation
@@ -27,8 +36,13 @@ class Player:
     def stand_on(self, level, cell):
         self.x, self.y = (cell[0] + 0.5) * TILE, (cell[1] + 0.5) * TILE
         self.z = self.ground = level.floor(cell, math.inf)
-        self.rise = 0.0
+        self.rise = self.fallen = 0.0
+        self.peak = self.z
         self.moving = False
+
+    def hurt(self, damage):
+        self.health = max(0.0, self.health - damage)
+        self.hurt_left = HURT_SECONDS
 
     def jump(self, level):
         self.ground = level.floor(self.cell, self.z)  # It may have been dug away only just now
@@ -50,6 +64,8 @@ class Player:
 
     def update(self, level, direction, delta):
         motion = self.motion
+        self.health = min(MAX_HEALTH, self.health + HEALING * delta)
+        self.hurt_left = max(0.0, self.hurt_left - delta)
         self._rise_or_fall(level, delta)
         self._push_out(level)
         x, y = (0, 0) if self.using else direction
@@ -95,14 +111,17 @@ class Player:
     def _rise_or_fall(self, level, delta):
         self.ground = level.floor(self.cell, self.z)
         if not self.airborne:
+            self.peak = self.z
             return
         highest = max(self.z, level.ceiling(self.cell, self.z) - BODY_HEIGHT)
         self.z += self.rise * delta - GRAVITY / 2 * delta ** 2
         self.rise -= GRAVITY * delta
         if self.z > highest:  # The head bumps into a bridge
             self.z, self.rise = highest, 0.0
+        self.peak = max(self.peak, self.z)
         if self.z <= self.ground:
             self.z, self.rise = self.ground, 0.0
+            self.fallen = self.peak - self.z
 
     def _push_out(self, level):
         """Moves the feet out of solid things, which also slides them around corners."""

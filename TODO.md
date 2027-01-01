@@ -52,13 +52,15 @@ maps must keep old saves working.
 
 ## 3. Health and food
 
-- [ ] Health of 100 with a bar; heals 1 per second
+- [x] Health of 100 with a bar; heals 1 per second
+- [x] Falls of more than 3 blocks hurt, 25 health per block (new)
 - [ ] Hunger (decision 3); at zero it costs 4 health per second
 - [ ] Apples on R: +30 hunger, and 3 extra health per second for 100 seconds
 - [ ] Armor: takes off 10, 20, 35 or 50% of damage; worn armor shows on the character
-- [ ] Death: back at the spawn point with 60 health, without items unless Keep Inventory is on
+- [x] Death: back at the spawn point with 60 health, without items
+- [ ] Keep Inventory: a choice to not lose items
 - [ ] Bed: sets the spawn point; at night it also skips to sunrise
-- [ ] Hurt animation
+- [x] Hurt animation: flashes red
 
 ## 4. Mobs and combat
 
@@ -119,7 +121,7 @@ Only when the user asks for it, and with every step above done or dropped.
 
 These only make sense in a side view, or are replaced by something else:
 
-- Jumping, fall damage, looking left and right (Q/E), cave and dirt background walls
+- Looking left and right (Q/E), cave and dirt background walls
 - Flowing water and lava, falling sand, decaying leaves
 - Swimming and drowning (decision 5)
 - The endless world: the island has an edge

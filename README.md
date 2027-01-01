@@ -4,7 +4,7 @@ A 2D survival game seen from above: explore an island, chop trees, mine, build, 
 ore in the caves, by day and by night. Every spot can be dug for ever: below each cave is
 another one.
 
-It is an early version. Crafting, saving, health, mobs, weather and music are still to come.
+It is an early version. Crafting, saving, food, mobs, weather and music are still to come.
 
 ## Download
 
@@ -37,6 +37,9 @@ the same height: a bridge, also over water. Two blocks of room are enough to wal
 get out of a deeper hole, dig yourself steps, or jump and place a block below you. You can also
 mine the sides: hold the left mouse button on one to open it up as deep as you stand, and walk
 in.
+
+You have 100 health, which slowly comes back. Falling more than three blocks hurts, and a jump
+off the highest stack is deadly. If you die, you wake up where you started, without your items.
 
 ## Development
 
